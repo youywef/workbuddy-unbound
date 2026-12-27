@@ -1,0 +1,10 @@
+# 本地运行产物：含个人路径 / 官方原始模板备份，禁止提交
+backups/
+state.json
+*.log
+*.bak
+*.tmp
+*.unbound.tmp
+node_modules/
+.DS_Store
+Thumbs.db

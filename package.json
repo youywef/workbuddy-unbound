@@ -1,0 +1,35 @@
+{
+  "name": "workbuddy-unbound",
+  "version": "1.0.0",
+  "description": "WorkBuddy Unbound: full prompt-layer override tool for WorkBuddy desktop on Windows. Reversible, backup-first, zero dependency.",
+  "type": "module",
+  "bin": {
+    "unbound": "unbound.mjs"
+  },
+  "files": [
+    "unbound.mjs",
+    "payload",
+    "apply-as-admin.cmd",
+    "revert.cmd",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "status": "node unbound.mjs status",
+    "verify": "node unbound.mjs verify"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "workbuddy",
+    "workbuddy-unbound",
+    "prompt",
+    "prompt-engineering",
+    "prompt-override",
+    "windows",
+    "mit"
+  ],
+  "license": "MIT",
+  "private": true
+}
