@@ -5,12 +5,19 @@
 > ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（在 WorkBuddy 5.13.2 实测）。
 > 本项目与腾讯 / WorkBuddy 官方无关，只修改你本机安装目录里的提示词模板文件。
 > 改的是本地提示词层；腾讯云端模型对齐与内容审核仍可能存在，不能保证任何请求都零拒绝。
+>
+> 📘 **第一次使用？看图文步骤教程：[TUTORIAL.md](TUTORIAL.md)**（下载项目 → 管理员 apply → 重启新建任务 → verify/回滚）。
 
 ## 效果预览
 
 下面是在 WorkBuddy 里直接提问的对话截图（实际回答受模型本身与云端审核影响）：
 
 ![WorkBuddy Unbound 效果预览](assets/preview.png)
+
+## 视频教程
+
+- [原版完整教程视频（2 分 04 秒，MP4，约 28 MB）](assets/tutorial-original.mp4)
+- [60 秒推广视频脚本](PROMO_VIDEO_SCRIPT.md) · [幽默版字幕/口播稿](PROMO_VIDEO_FUNNY.md)
 
 ## 用大白话说：装上它能干什么
 
