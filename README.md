@@ -58,7 +58,16 @@ WorkBuddy 在本地用 Nunjucks 模板拼系统提示词，日志里能看到 `[
 
 ## 快速开始
 
-环境：Windows 10/11、[Node.js](https://nodejs.org/) 18+（`node` 在 PATH 中，或装在默认位置 `C:\Program Files\nodejs\node.exe`）、已安装 WorkBuddy 桌面版（默认 `D:\workbuddy`）。
+环境：Windows 10/11、[Node.js](https://nodejs.org/zh-cn) 18+（`node` 在 PATH 中，或装在默认位置 `C:\Program Files\nodejs\node.exe`）、已安装 WorkBuddy 桌面版（默认 `D:\workbuddy`）。
+
+### ⚠️ 必装软件：先下载 Node.js 18+
+
+![Node.js 官网下载页面](assets/nodejs-required.png)
+
+1. 打开 <https://nodejs.org/zh-cn>，点 **「获取 Node.js」** 下载 **LTS** 版本并安装；
+2. 安装后**新开** PowerShell/CMD 运行 `node -v`，看到版本号才继续；
+3. 没有 Node.js 时 `apply-as-admin.cmd` 会报“不是内部或外部命令”，无法应用模板；
+4. 详细图文步骤见 [TUTORIAL.md](TUTORIAL.md#第-3-步必须先安装-nodejs-18必装软件)。
 
 ```powershell
 git clone https://github.com/youywef/workbuddy-unbound.git

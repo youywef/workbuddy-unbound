@@ -49,18 +49,23 @@ README.md
 TUTORIAL.md
 ```
 
-### 第 3 步：确认电脑有 Node.js 18+
+### 第 3 步：必须先安装 Node.js 18+（必装软件）
 
-如果没有装过 Node.js：
+**这是运行本工具唯一必须提前下载安装的软件。** 没有 Node.js，后面 `apply-as-admin.cmd` 会直接报错“不是内部或外部命令”，模板不会更新。
 
-1. 打开 <https://nodejs.org/>，下载 **LTS** 版本并安装（一路下一步即可）；
-2. 安装完后**新开**一个 PowerShell 或 CMD 窗口，运行：
+1. 打开 Node.js 官网（中文页面）：<https://nodejs.org/zh-cn>；
+2. 点击页面上的 **「获取 Node.js」** / 下载 **LTS** 版本并安装（一路下一步即可）；
+3. 安装完后**新开**一个 PowerShell 或 CMD 窗口，运行：
 
 ```powershell
 node -v
 ```
 
-能看到 `v18.x` / `v20.x` / `v22.x` 等版本号就说明准备好了。
+能看到 `v18.x` / `v20.x` / `v22.x` 等版本号（比如 `v26.15.1`）就说明准备好了。
+
+![Node.js 官网下载页面](assets/nodejs-required.png)
+
+> 截图里绿色按钮就是「获取 Node.js」；请下载 **LTS** 版本。没有这个运行时，本工具无法执行。安装后必须重新打开终端，`node -v` 才有输出。
 
 ### 第 4 步：先退出 WorkBuddy
 

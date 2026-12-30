@@ -1,5 +1,7 @@
 # WorkBuddy Unbound 60 秒合规推广视频脚本
 
+> **必加镜头（必装软件）**：在「下载 ZIP」之后插入约 5–6 秒 Node.js 官网画面（封面可裁 `assets/nodejs-required.png`），口播：「电脑必须先装 Node.js 18 以上，去 nodejs.org 点获取 Node.js 下载 LTS，一路下一步；装完输入 `node -v` 有版本号才行。」没有 Node.js，`apply-as-admin.cmd` 会报找不到 node。
+
 目标：让第一次看到的人 1 分钟知道“是什么、怎么用、能回滚、去哪里拿”，并引导到 GitHub 点 Star。
 原则：只讲本地提示词模板配置、备份、验证、回滚，不出现任何网络工具/加速器/科学上网内容。
 
