@@ -5,7 +5,7 @@ WorkBuddy Unbound 的提示词层修改效果。仓库地址：
 
 <https://github.com/youywef/workbuddy-unbound>
 
-> 适用范围：Windows 10/11 上的 WorkBuddy 桌面版，实测版本 **5.13.2**。
+> 适用范围：Windows 10/11 上的 WorkBuddy 桌面版，实测版本 **5.13.2 / 5.14.2**（工具 **v1.1.0**）。示例输出中的模板总数以本机 5.14.2 实测的 29 个为例，你机器上可能是 25 / 28 / 29 等，以「剩余未处理的模板: 0」为准。
 > 工具只修改你本机 WorkBuddy 安装目录里的提示词模板文本，不改 exe / asar /
 > 签名，不改网络请求；改前自动备份，可一键还原。
 > 实际回答仍受模型本身和腾讯云端审核影响，不保证任何请求都不会被拒。
@@ -84,7 +84,7 @@ node -v
 黑窗口里会滚动处理模板，最后看到这些内容就算成功：
 
 ```text
-已破甲模板: 25 / 25
+已破甲模板: 29 / 29
 剩余未处理的模板: 0
 [DONE] All prompt templates are updated.
 ```
@@ -236,7 +236,7 @@ $env:WORKBUDDY_HOME = "D:\my-workbuddy-home"
 脚本会执行 `apply` 并自动执行 `verify`。成功时你会看到类似：
 
 ```text
-已破甲模板: 25 / 25
+已破甲模板: 29 / 29
 剩余未处理的模板: 0
 ...
 [DONE] All prompt templates are updated.
@@ -306,7 +306,7 @@ node unbound.mjs verify
 生效时应看到：
 
 ```text
-已破甲模板: 25 / 25；未处理: 0
+已破甲模板: 29 / 29；未处理或载荷待刷新: 0
 ```
 
 并且最近一次渲染晚于上次 `apply`，输出 `✓`。
