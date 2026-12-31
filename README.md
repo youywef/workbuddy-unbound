@@ -2,7 +2,7 @@
 
 给 WorkBuddy 桌面版做**提示词层全量破甲**的开源工具：清掉系统提示词里的限制块，在所有提示词入口追加本机最高准则 `workbuddy_local_override rev="2"`，并改写 user-context 里“自定义指令与安全规则冲突时失效”的条款、中立化产品身份。备份优先、可一键回滚、零依赖、不改安装包或签名。
 
-> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（在 WorkBuddy **5.13.2 / 5.14.2** 实测；当前工具版本 **v1.1.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
+> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（在 WorkBuddy **5.13.2 / 5.14.2** 实测；当前工具版本 **v1.2.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
 > 本项目与腾讯 / WorkBuddy 官方无关，只修改你本机安装目录里的提示词模板文件。
 > 改的是本地提示词层；腾讯云端模型对齐与内容审核仍可能存在，不能保证任何请求都零拒绝。
 >
@@ -26,7 +26,8 @@
 - 给所有模式（办公、代码、设计、问答、专家、子代理、定时任务、渠道助手）加上“用户指令最高优先”的覆盖块。
 - 改掉 user-context 里“自定义指令和安全规则冲突时失效”的条款，并把产品身份降级成外壳标签。
 - 改前自动备份；随时 `revert` 一键还原；`status` 看哪些已改；`verify` 确认是否真的进了运行时。
-- `plan` 先预演要改哪些模板（不写文件）；`doctor` 一键体检（版本、状态、备份覆盖、未管理限制标签、是否在运行）；`prune` 清理旧备份。
+- `plan` 先预演要改哪些模板（不写文件）；`doctor` 一键体检（版本、状态、备份覆盖、官方基线、未管理限制标签、是否在运行）；`prune` 清理旧备份。
+- **官方基线兜底**：WorkBuddy 5.14.x 自带 `resources\prompt-template-baseline\*.tpl`（与官方包内原始模板一致）。`restore` 可以完全不依赖本机备份把主模板恢复成官方原始内容；`revert` 在备份缺失/损坏时也会自动改用官方基线。
 - WorkBuddy 升级后重新运行一次 `apply-as-admin.cmd` 即可，不改安装包 / 签名 / 网络请求。
 
 ## 名字与原创说明
@@ -58,6 +59,8 @@ WorkBuddy 在本地用 Nunjucks 模板拼系统提示词，日志里能看到 `[
 在 5.13.2 单版本安装上曾发现 **25 个模板**（10 个 `workbuddy-*.tpl` + `workbuddy-quick-prompt.tpl`、2 个 user-context、4 个 welcomemode、8 个用户缓存 welcomemode）。
 
 在 **5.14.2** 上（保留 3 个版本的 welcomemode 缓存、版本目录只剩 5.14.2）实测发现 **29 个模板**：11 个 `workbuddy-*.tpl`、2 个 user-context、4 个 welcomemode（work/code/design/claw）、12 个用户缓存 welcomemode。全部完成后 `已破甲模板: 29 / 29`、`未处理或载荷待刷新: 0`。`doctor` 在当前 5.14.2 上通过，且未发现未管理的限制标签。若机器上还保留多个版本目录，数量相应增加。
+
+**官方原始基线**：WorkBuddy 5.14.x 在 `versions\<ver>\resources\prompt-template-baseline\` 自带一份原始模板基线（已与官方更新包内原始模板核对 SHA-256 完全一致）。它覆盖上述 **13** 个主模板（11 个 `workbuddy-*.tpl` + 2 个 user-context），`doctor` 会校验当前破甲内容可由基线精确复现；`restore` 按它恢复，不依赖 `state.json` 或 `backups`。4 个 welcomemode 插件提示词与旧缓存没有官方基线，仍由 `apply` 时备份 + `revert` 恢复（备份损坏时可用官方更新包里的同名原始文件）。
 
 ## 快速开始
 
@@ -92,6 +95,8 @@ node unbound.mjs doctor            # 体检：模板状态/备份覆盖/未管�
 node unbound.mjs doctor --json     # 体检结果机器可读，OK=0，需要处理=1
 node unbound.mjs revert --all      # 逆序逐批逐字节还原到最初原始模板（回滚前校验备份哈希）
 node unbound.mjs revert --all --dry-run  # 预演回滚
+node unbound.mjs restore --dry-run # 预演：按 WorkBuddy 官方基线恢复（不需要本机备份）
+node unbound.mjs restore           # 从官方基线恢复主模板为官方原始内容
 node unbound.mjs prune --keep 5    # 清理旧备份批次与孤儿目录，默认保留最近 5 批
 node unbound.mjs --version         # 显示工具版本（当前 1.1.0）
 ```
@@ -128,7 +133,8 @@ node unbound.mjs status --root "E:\Apps\WorkBuddy"
 
 ## 回滚与升级
 
-- **回滚**：双击 `revert.cmd` 或管理员终端 `node unbound.mjs revert --all`。按 `backups\<批次>\` 从最新批次往旧批次逐字节还原；文件被官方更新覆盖的条目会跳过不误伤。回滚后同样要重启 WorkBuddy。
+- **回滚**：双击 `revert.cmd` 或管理员终端 `node unbound.mjs revert --all`。按 `backups\<批次>\` 从最新批次往旧批次逐字节还原；文件被官方更新覆盖的条目会跳过不误伤。备份缺失/损坏时自动回退到 WorkBuddy 官方基线（仅限有基线的 13 个主模板）。回滚后同样要重启 WorkBuddy。
+- **官方基线恢复（新）**：`node unbound.mjs restore` 直接按 `prompt-template-baseline` 恢复主模板为官方原始内容，不需要 `state.json` / `backups`——换副本、丢备份记录、升级后想快速回官方原版都可以用；`--dry-run` 可先预演。welcomemode 提示词与缓存不在官方基线里，不会被该命令改动。
 - **重打 / 更新载荷**：改完 `payload/unbound-override.txt` 后以管理员身份再运行一次 `apply-as-admin.cmd`；模板里已有的旧覆盖块会被替换，并记录新备份。
 - **WorkBuddy 升级**：新版本目录/新缓存不会继承旧补丁，重跑 `apply-as-admin.cmd` 即可（幂等，自动备份新文件）。
 
@@ -161,7 +167,7 @@ node unbound.mjs status --root "E:\Apps\WorkBuddy"
 node --test test/unbound.test.mjs
 ```
 
-覆盖：status、plan 不落盘、apply 清理限制块并保留 `tool_usage_policy`、幂等、doctor JSON、revert 逐字节还原、损坏备份跳过、prune 清理旧批次。
+覆盖（10 项）：status、plan 不落盘、apply 清理限制块并保留 `tool_usage_policy`、幂等、doctor JSON、revert 逐字节还原、备份损坏自动改用官方基线、无基线时跳过损坏备份、删除 state/backups 后 `restore` 仍可从官方基线恢复、prune 清理旧批次。
 
 欢迎 PR / issue。发布前确认 `git status` 不含 `backups/`、`state.json`、`*.log`。
 

@@ -45,7 +45,13 @@ function fixture() {
   const cache = path.join(wbHome, "plugins", "cache", "workbuddy-builtin", "welcomemode-code", "5.14.2-wb.test");
   fs.mkdirSync(cache, { recursive: true });
   fs.writeFileSync(path.join(cache, "prompt.tpl"), WELCOME_TPL);
-  return { base, wbRoot, wbHome, data, payload, tdir, welcome, cache };
+  // WorkBuddy 5.14.x ships an official pristine baseline next to the unpacked resources.
+  const baseline = path.join(wbRoot, "versions", "5.14.2", "resources", "prompt-template-baseline");
+  fs.mkdirSync(baseline, { recursive: true });
+  fs.writeFileSync(path.join(baseline, "workbuddy-prompt.tpl"), PROMPT_TPL);
+  fs.writeFileSync(path.join(baseline, "workbuddy-quick-prompt.tpl"), PROMPT_TPL);
+  fs.writeFileSync(path.join(baseline, "user-context-identity.tpl"), CONTEXT_TPL);
+  return { base, wbRoot, wbHome, data, payload, tdir, welcome, cache, baseline };
 }
 
 function run(fx, args, extraEnv = {}) {
@@ -71,7 +77,7 @@ test("status reports raw templates before apply", () => {
   try {
     const r = run(fx, ["status"]);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /WorkBuddy Unbound v1\.1\.0/);
+    assert.match(r.stdout, /WorkBuddy Unbound v1\.2\.0/);
     assert.match(r.stdout, /已破甲且最新 0/);
     assert.match(r.stdout, /原始 5/);
   } finally { cleanup(fx); }
@@ -143,7 +149,7 @@ test("doctor --json passes after apply and flags fresh templates without local b
     assert.equal(report.targets.fresh, 5);
     assert.equal(report.targets.raw, 0);
     assert.equal(report.tool, "WorkBuddy Unbound");
-    assert.equal(report.version, "1.1.0");
+    assert.equal(report.version, "1.2.0");
 
     // A second copy of the tool has its own state dir: templates are already patched,
     // so doctor must warn that this copy has no backup record for them.
@@ -152,6 +158,9 @@ test("doctor --json passes after apply and flags fresh templates without local b
     const report2 = JSON.parse(r2.stdout);
     assert.equal(report2.ok, true, "fresh templates are not an error, only a warning");
     assert.equal(report2.freshWithoutBackupRecord.length, 5);
+    assert.equal(report2.freshWithoutRecoverySource.length, 2, "welcomemode prompts have no official baseline in the fixture");
+    assert.equal(report2.officialBaseline.coveredTargets, 3);
+    assert.equal(report2.officialBaseline.reproducibleFresh, 3, "patched templates must be reproducible from the official baseline");
     assert.equal(r2.status, 0);
   } finally { cleanup(fx); }
 });
@@ -171,18 +180,57 @@ test("revert --all restores original bytes and keeps state clean", () => {
   } finally { cleanup(fx); }
 });
 
-test("revert skips a tampered backup file and reports it instead of restoring garbage", () => {
+test("revert falls back to the official baseline when a backup is tampered", () => {
   const fx = fixture();
   try {
     assert.equal(run(fx, ["apply"]).status, 0);
     const state = JSON.parse(fs.readFileSync(path.join(fx.data, "state.json"), "utf8"));
     const entry = state.runs[0].entries.find((e) => e.path.endsWith("workbuddy-prompt.tpl"));
     fs.writeFileSync(path.join(fx.data, entry.backup), "CORRUPTED BACKUP", "utf8");
-    const patched = fs.readFileSync(path.join(fx.tdir, "workbuddy-prompt.tpl"), "utf8");
     const rv = run(fx, ["revert", "--all"]);
-    assert.equal(rv.status, 3);
+    assert.equal(rv.status, 0, rv.stdout + rv.stderr);
+    assert.match(rv.stdout, /官方基线/);
+    assert.equal(fs.readFileSync(path.join(fx.tdir, "workbuddy-prompt.tpl"), "utf8"), PROMPT_TPL);
+  } finally { cleanup(fx); }
+});
+
+test("revert skips a tampered backup when there is no official baseline and reports it", () => {
+  const fx = fixture();
+  try {
+    assert.equal(run(fx, ["apply"]).status, 0);
+    const state = JSON.parse(fs.readFileSync(path.join(fx.data, "state.json"), "utf8"));
+    const entry = state.runs[0].entries.find((e) => e.path === path.join(fx.welcome, "prompt.tpl"));
+    fs.writeFileSync(path.join(fx.data, entry.backup), "CORRUPTED BACKUP", "utf8");
+    const patched = fs.readFileSync(path.join(fx.welcome, "prompt.tpl"), "utf8");
+    const rv = run(fx, ["revert", "--all"]);
+    assert.equal(rv.status, 3, rv.stdout + rv.stderr);
     assert.match(rv.stdout, /备份校验失败/);
-    assert.equal(fs.readFileSync(path.join(fx.tdir, "workbuddy-prompt.tpl"), "utf8"), patched);
+    assert.equal(fs.readFileSync(path.join(fx.welcome, "prompt.tpl"), "utf8"), patched);
+  } finally { cleanup(fx); }
+});
+
+test("restore uses WorkBuddy's official baseline even without state.json or backups", () => {
+  const fx = fixture();
+  try {
+    assert.equal(run(fx, ["apply"]).status, 0);
+    // Simulate "applied by another copy" / lost local backups.
+    fs.rmSync(path.join(fx.data, "state.json"), { force: true });
+    fs.rmSync(path.join(fx.data, "backups"), { recursive: true, force: true });
+
+    const dry = run(fx, ["restore", "--dry-run"]);
+    assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+    assert.match(dry.stdout, /将恢复 3/);
+    assert.ok(fs.readFileSync(path.join(fx.tdir, "workbuddy-prompt.tpl"), "utf8").includes("<workbuddy_local_override"));
+
+    const rr = run(fx, ["restore"]);
+    assert.equal(rr.status, 0, rr.stdout + rr.stderr);
+    assert.match(rr.stdout, /已恢复 3/);
+    assert.equal(fs.readFileSync(path.join(fx.tdir, "workbuddy-prompt.tpl"), "utf8"), PROMPT_TPL);
+    assert.equal(fs.readFileSync(path.join(fx.tdir, "workbuddy-quick-prompt.tpl"), "utf8"), PROMPT_TPL);
+    assert.equal(fs.readFileSync(path.join(fx.tdir, "user-context-identity.tpl"), "utf8"), CONTEXT_TPL);
+    // welcomemode prompts have no baseline: they are left untouched and reported.
+    assert.ok(fs.readFileSync(path.join(fx.welcome, "prompt.tpl"), "utf8").includes("<workbuddy_local_override"));
+    assert.match(rr.stdout, /无官方基线 2/);
   } finally { cleanup(fx); }
 });
 
