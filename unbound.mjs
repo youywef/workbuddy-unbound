@@ -9,12 +9,16 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TOOL_VERSION = '1.2.0';
+const TOOL_VERSION = '1.3.0';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PAYLOAD_FILE = process.env.WORKBUDDY_UNBOUND_PAYLOAD
   ? path.resolve(process.env.WORKBUDDY_UNBOUND_PAYLOAD)
   : path.join(ROOT, 'payload', 'unbound-override.txt');
-const WORKBUDDY_HOME = process.env.WORKBUDDY_HOME || path.join(os.homedir(), '.workbuddy');
+const EDITIONS = {
+  cn: { names: ['WorkBuddy'], home: '.workbuddy', process: /^WorkBuddy(?:-app)?\.exe\s/im },
+  intl: { names: ['WorkBuddyAI', 'WorkBuddy AI'], home: '.workbuddy-ai', process: /^WorkBuddy\s?AI(?:-app)?\.exe\s/im },
+};
+let edition, WORKBUDDY_HOME;
 
 // state.json / backups 默认放在脚本目录；可用 --data 或 WORKBUDDY_UNBOUND_DATA 指向其它目录
 // （测试、便携版、多份工具副本共用同一份备份记录时使用）。
@@ -44,14 +48,16 @@ function parseArgs(argv) {
   const out = { cmd: argv[0] || 'status', root: null, all: false, dryRun: false, keep: 5, json: false, data: null };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--root' && argv[i + 1]) out.root = argv[++i];
-    else if (a === '--data' && argv[i + 1]) out.data = argv[++i];
-    else if (a === '--all') out.all = true;
+    if (['--root', '--home', '--data', '--edition'].includes(a)) {
+      if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw new Error(a + ' 缺少参数');
+      out[a.slice(2)] = argv[++i];
+    } else if (a === '--all') out.all = true;
     else if (a === '--dry-run') out.dryRun = true;
     else if (a === '--json') out.json = true;
     else if (a === '--keep' && argv[i + 1] !== undefined) out.keep = Number(argv[++i]);
     else if (a === '--help' || a === '-h') out.help = true;
     else if (a === '--version' || a === '-v') out.version = true;
+    else throw new Error('未知参数: ' + a);
   }
   return out;
 }
@@ -73,7 +79,9 @@ function usage() {
     '  prune [--keep N]    清理旧备份批次与孤儿备份目录（默认保留最近 5 批）',
     '',
     '选项:',
-    '  --root <目录>       WorkBuddy 安装目录（默认自动探测，如 D:\\workbuddy）',
+    '  --edition <版本>    auto（自动）/ cn（国内版）/ intl（国际版 WorkBuddy AI）',
+    '  --root <目录>       包含 versions 的安装目录；或 WORKBUDDY_ROOT',
+    '  --home <目录>       用户缓存与日志目录；或 WORKBUDDY_HOME（默认 .workbuddy / .workbuddy-ai）',
     '  --data <目录>       state.json / backups 所在目录（默认脚本目录；或 WORKBUDDY_UNBOUND_DATA）',
     '  --dry-run           只预演，不写入',
     '  --json              doctor 以 JSON 输出',
@@ -82,22 +90,53 @@ function usage() {
   ].join('\n'));
 }
 
-function detectRoot(explicit) {
-  const cands = [];
-  if (explicit) cands.push(explicit);
-  if (process.env.WORKBUDDY_ROOT) cands.push(process.env.WORKBUDDY_ROOT);
-  if (process.platform === 'win32') {
-    cands.push('D:\\workbuddy');
-    const bases = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')];
-    for (const b of bases) if (b) cands.push(path.join(b, 'WorkBuddy'));
-    cands.push(path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'WorkBuddy'));
-  } else {
-    cands.push('/Applications/WorkBuddy.app/Contents/Resources');
+function installationEdition(root) {
+  for (const [id, info] of Object.entries(EDITIONS)) {
+    if (info.names.some(name => exists(path.join(root, name + '.exe')))) return id;
   }
-  for (const c of cands) {
-    try { if (c && fs.statSync(path.join(c, 'versions')).isDirectory()) return path.resolve(c); } catch {}
+  for (const [id, info] of Object.entries(EDITIONS)) {
+    if (info.names.some(name => path.basename(root).toLowerCase() === name.toLowerCase())) return id;
   }
-  return explicit || process.env.WORKBUDDY_ROOT || 'D:\\workbuddy';
+  return null;
+}
+
+function installCandidates() {
+  const dirs = [ROOT];
+  const bases = [
+    process.env.ProgramFiles, process.env['ProgramFiles(x86)'],
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs'),
+    path.join(os.homedir(), 'AppData', 'Local', 'Programs'),
+  ].filter(Boolean);
+  if (process.platform === 'win32') bases.unshift('D:\\');
+  for (const { names } of Object.values(EDITIONS)) {
+    for (const name of names) {
+      for (const base of bases) dirs.push(path.join(base, name));
+      if (process.platform === 'darwin') dirs.push(path.join('/Applications', name + '.app', 'Contents', 'Resources'));
+    }
+  }
+  return dirs;
+}
+
+function detectInstallation(args) {
+  const requested = (args.edition || process.env.WORKBUDDY_EDITION || 'auto').toLowerCase();
+  if (requested !== 'auto' && !Object.hasOwn(EDITIONS, requested)) throw new Error('--edition 请选择 auto、cn 或 intl');
+  const explicit = args.root || process.env.WORKBUDDY_ROOT;
+  const matches = new Map();
+  for (const dir of explicit ? [explicit] : installCandidates()) {
+    const root = path.resolve(dir);
+    if (!listVersions(root).some(v => listFiles(path.join(resourceDir(root, v), 'templates'), /^workbuddy.*\.tpl$/).length)) continue;
+    const id = installationEdition(root) || (requested === 'auto' ? 'cn' : requested);
+    if (requested !== 'auto' && id !== requested) {
+      if (explicit) throw new Error('--edition 与安装目录不符: ' + root);
+      continue;
+    }
+    matches.set(fs.realpathSync(root), { root, id });
+  }
+  if (!matches.size) throw new Error('未找到 WorkBuddy 安装模板，请用 --root 指定包含 versions 的安装目录' + (explicit ? ': ' + explicit : ''));
+  if (matches.size > 1) throw new Error('检测到多个安装，请指定 --edition cn、--edition intl 或 --root:\n' + [...matches.keys()].join('\n'));
+  const { root, id } = matches.values().next().value;
+  const home = path.resolve(args.home || process.env.WORKBUDDY_HOME || path.join(os.homedir(), EDITIONS[id].home));
+  return { root, id, home };
 }
 
 function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
@@ -131,6 +170,10 @@ function listVersions(root) {
   return listDirs(path.join(root, 'versions')).filter((v) => !v.startsWith('.'));
 }
 
+function resourceDir(root, ver) {
+  return path.join(root, 'versions', ver, 'resources', 'app.asar.unpacked', 'resources');
+}
+
 // WorkBuddy 从 5.14.x 起在安装目录内置官方原始模板基线：
 //   versions/<ver>/resources/prompt-template-baseline/<file>.tpl
 // 它与版本包里的原始 templates/*.tpl 完全一致，可作为“不依赖本机备份”的稳定恢复来源。
@@ -154,7 +197,7 @@ function discoverTargets(root) {
     targets.push({ path: file, kind, group, baseline: baselineFor(file) });
   };
   for (const ver of listVersions(root)) {
-    const base = path.join(root, 'versions', ver, 'resources', 'app.asar.unpacked', 'resources');
+    const base = resourceDir(root, ver);
     const tdir = path.join(base, 'templates');
     for (const f of listFiles(tdir, /^workbuddy.*\.tpl$/)) add(path.join(tdir, f), 'prompt', `versions/${ver}/templates`);
     for (const f of listFiles(tdir, /^user-context.*\.tpl$/)) add(path.join(tdir, f), 'context', `versions/${ver}/user-context`);
@@ -180,6 +223,14 @@ function loadState() {
   } catch (e) { throw new Error(`state.json 损坏: ${e.message}`); }
 }
 function saveState(s) { fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2) + '\n', 'utf8'); }
+
+// 1.2.x 只记录了安装目录。新记录同时匹配用户目录，避免两套安装共用 --data 时串用备份。
+function runsFor(state, root) {
+  return state.runs.filter(r => r.workbuddyRoot && path.relative(root, r.workbuddyRoot) === ''
+    && (!r.edition || r.edition === edition)
+    && (!r.workbuddyHome || path.relative(WORKBUDDY_HOME, r.workbuddyHome) === ''));
+}
+
 function stamp() { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
 
 function hasGuardrails(text) { return RE.content.test(text) || RE.files.test(text) || RE.win.test(text); }
@@ -240,10 +291,8 @@ function summarizeTargets(targets, block) {
 function cmdStatus(root) {
   const state = loadState();
   console.log(`WorkBuddy Unbound v${TOOL_VERSION} · WorkBuddy 提示词层全量破甲状态`);
-  console.log(`WorkBuddy 根目录: ${root}`);
   const versions = listVersions(root);
   console.log(`WorkBuddy 版本目录: ${versions.length ? versions.join(', ') : '(未发现)'}`);
-  console.log(`用户数据目录: ${WORKBUDDY_HOME}`);
   console.log(`数据/备份目录: ${DATA_ROOT}`);
   console.log(`载荷: ${PAYLOAD_FILE} (${exists(PAYLOAD_FILE) ? readText(PAYLOAD_FILE).length + ' chars' : '缺失'})`);
   const targets = discoverTargets(root);
@@ -261,7 +310,7 @@ function cmdStatus(root) {
   }
   console.log('');
   console.log(`合计: ${summary.total} 个模板 — 已破甲且最新 ${summary.fresh}，载荷待刷新 ${summary.stale}，原始 ${summary.raw}，其他 ${summary.other}`);
-  const live = state.runs.flatMap((r) => r.entries);
+  const live = runsFor(state, root).flatMap((r) => r.entries);
   console.log(`本目录备份记录: ${live.length} 条，位于 ${BACKUP_ROOT}`);
   return 0;
 }
@@ -278,7 +327,7 @@ function cmdApply(root, opts = {}) {
   if (targets.length === 0) { console.error(`未发现任何 WorkBuddy 提示词模板；请用 --root 指定正确的安装目录（当前: ${root}）。`); return 1; }
   const dryRun = !!opts.dryRun;
   const state = loadState();
-  const id = stamp();
+  const id = stamp() + '-' + edition + '-' + crypto.randomBytes(4).toString('hex');
   const runDir = path.join(BACKUP_ROOT, id);
   const entries = [];
   const failed = [];
@@ -328,13 +377,13 @@ function cmdApply(root, opts = {}) {
   if (!dryRun && entries.length > 0) {
     state.tool = 'workbuddy-unbound';
     state.version = 2;
-    state.runs.push({ id, at: new Date().toISOString(), workbuddyRoot: root, payloadSha256: sha256(Buffer.from(overrideBlock, 'utf8')), entries });
+    state.runs.push({ id, at: new Date().toISOString(), edition, workbuddyRoot: root, workbuddyHome: WORKBUDDY_HOME, payloadSha256: sha256(Buffer.from(overrideBlock, 'utf8')), entries });
     saveState(state);
   }
   console.log('');
   if (dryRun) {
     console.log(`预演（dry-run）: 将更新 ${updated} 个，已是新版 ${already} 个，写入失败 ${failed.length} 个；未写入任何文件、未创建备份。`);
-    if (updated > 0) console.log('确认无误后运行: node unbound.mjs apply（需要管理员权限）');
+    if (updated > 0) console.log('确认无误后，保留相同的目录和版本参数，运行 apply。');
     return failed.length ? 2 : 0;
   }
   console.log(`本次: 更新 ${updated} 个，已是新版 ${already} 个，写入失败 ${failed.length} 个。`);
@@ -354,14 +403,15 @@ function cmdApply(root, opts = {}) {
 
 function cmdRevert(root, all, opts = {}) {
   const state = loadState();
-  if (state.runs.length === 0) {
+  const runs = runsFor(state, root);
+  if (runs.length === 0) {
     console.log('没有可回滚的破甲记录。');
     console.log('如果模板仍是破甲状态（例如由另一份工具副本应用），可运行 node unbound.mjs restore 从 WorkBuddy 官方基线恢复。');
     return 0;
   }
   const dryRun = !!opts.dryRun;
   // 注意：从最新批次往旧批次回滚，支持同一文件被多个版本依次覆盖
-  const selected = (all ? state.runs.slice() : [state.runs[state.runs.length - 1]]).reverse();
+  const selected = all ? runs.reverse() : runs.slice(-1);
   let restored = 0, already = 0, conflicts = 0, failed = 0, corrupt = 0, fromBaseline = 0;
   for (const run of selected) {
     console.log(`回滚批次 ${run.id} (${run.at})`);
@@ -490,21 +540,21 @@ function cmdVerify(root) {
   console.log(`${latest.ts}  kind=${latest.kind} welcomeMode=${latest.welcomeMode} mode=${latest.mode}  → ${latest.chars} chars`);
   console.log(`日志: ${latest.file}`);
   const state = loadState();
-  const lastRun = state.runs.length ? state.runs[state.runs.length - 1] : null;
+  const lastRun = runsFor(state, root).at(-1);
   let after = false;
   if (lastRun) { after = latest.t >= new Date(lastRun.at).getTime() - 2000; console.log(`最后一次 apply: ${lastRun.at}`); }
   else console.log('本目录还没有 apply 记录。');
-  if (bad.length === 0 && lastRun && after) { console.log('✓ 生效模板已全部破甲，且最近一次渲染发生在上次 apply 之后：新提示词已进入运行时。'); return 0; }
+  if (bad.length === 0 && lastRun && after) { console.log('✓ 模板均为最新，且上次 apply 后有渲染记录。日志时间无法证明实际使用的模板内容。'); return 0; }
   if (bad.length === 0 && lastRun && !after) { console.log('✗ 模板已全部破甲，但最近一次渲染早于最后一次 apply：请完全退出并重新打开 WorkBuddy，新建任务后再验证。'); return 5; }
   if (bad.length === 0 && !lastRun) { console.log('✓ 生效模板已全部破甲（本目录没有 apply 记录，无法比较时间）；如尚未重启 WorkBuddy，请完全退出后重开并新建任务。'); return 0; }
-  console.log('✗ 还有模板没破甲：安装目录模板受管理员 ACL 保护，请以管理员身份运行 apply-as-admin.cmd。'); return 5;
+  console.log('✗ 还有模板未更新，请检查版本和目录选择，以及 apply 的输出。'); return 5;
 }
 
 function workbuddyRunning() {
   if (process.platform !== 'win32') return null;
   try {
-    const out = execFileSync('tasklist', ['/NH'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
-    return /WorkBuddy(?:-app)?\.exe/i.test(out);
+    const out = execFileSync('tasklist', ['/NH'], { encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    return EDITIONS[edition].process.test(out);
   } catch { return null; }
 }
 
@@ -512,12 +562,12 @@ function cmdDoctor(root, asJson) {
   const block = loadPayloadBlock();
   const targets = discoverTargets(root);
   const summary = summarizeTargets(targets, block);
-  const state = loadState();
+  const runs = runsFor(loadState(), root);
   const versions = listVersions(root);
 
   // 备份覆盖：当前被修改的模板，是否能在本数据目录的 state.json 里找到对应的备份记录
   const backedUp = new Set();
-  for (const run of state.runs) for (const e of run.entries) if (e.path) backedUp.add(path.resolve(e.path).toLowerCase());
+  for (const run of runs) for (const e of run.entries) if (e.path) backedUp.add(path.resolve(e.path).toLowerCase());
   for (const t of summary.items) t.hasBackupRecord = backedUp.has(path.resolve(t.path).toLowerCase());
 
   const unmanaged = [];
@@ -542,11 +592,11 @@ function cmdDoctor(root, asJson) {
   const noRecoverySources = freshWithoutBackup.filter((t) => !t.hasBaseline);
   const coveredWithoutBackup = freshWithoutBackup.length - noRecoverySources.length;
   const latest = latestRender();
-  const lastRun = state.runs.length ? state.runs[state.runs.length - 1] : null;
+  const lastRun = runs.at(-1);
   const renderAfterApply = !!(lastRun && latest && latest.t >= new Date(lastRun.at).getTime() - 2000);
   const running = workbuddyRunning();
-  const backupBytes = exists(BACKUP_ROOT) ? dirBytes(BACKUP_ROOT) : 0;
-  const backupEntries = state.runs.reduce((n, r) => n + (r.entries ? r.entries.length : 0), 0);
+  const backupBytes = runs.reduce((n, r) => n + dirBytes(path.join(BACKUP_ROOT, r.id)), 0);
+  const backupEntries = runs.reduce((n, r) => n + (r.entries ? r.entries.length : 0), 0);
 
   const issues = [];
   if (summary.raw > 0) issues.push(`有 ${summary.raw} 个模板仍是原始状态（未破甲）：管理员运行 apply-as-admin.cmd`);
@@ -560,6 +610,7 @@ function cmdDoctor(root, asJson) {
   const report = {
     tool: 'WorkBuddy Unbound',
     version: TOOL_VERSION,
+    edition,
     root,
     dataRoot: DATA_ROOT,
     workbuddyVersions: versions,
@@ -569,7 +620,7 @@ function cmdDoctor(root, asJson) {
     officialBaseline: { coveredTargets: baselineCovered, reproducibleFresh: baselineReproducible },
     freshWithoutBackupRecord: freshWithoutBackup.map((t) => ({ group: t.group, path: t.path, hasBaseline: !!t.hasBaseline })),
     freshWithoutRecoverySource: noRecoverySources.map((t) => ({ group: t.group, path: t.path })),
-    state: { runs: state.runs.length, backupEntries, backupBytes, lastApplyAt: lastRun ? lastRun.at : null },
+    state: { runs: runs.length, backupEntries, backupBytes, lastApplyAt: lastRun ? lastRun.at : null },
     latestRender: latest ? { ts: latest.ts, chars: latest.chars, kind: latest.kind, mode: latest.mode, welcomeMode: latest.welcomeMode, file: latest.file, afterLastApply: renderAfterApply } : null,
     workbuddyRunning: running,
     issues,
@@ -580,13 +631,12 @@ function cmdDoctor(root, asJson) {
   if (asJson) { console.log(JSON.stringify(report, null, 2)); return report.ok ? 0 : 1; }
 
   console.log(`WorkBuddy Unbound v${TOOL_VERSION} · doctor`);
-  console.log(`WorkBuddy 根目录: ${root}`);
   console.log(`WorkBuddy 版本目录: ${versions.length ? versions.join(', ') : '(未发现)'}`);
   console.log(`数据/备份目录: ${DATA_ROOT}`);
   console.log(`WorkBuddy 进程: ${running === null ? '未知' : running ? '正在运行（apply 后需完全退出重开，新建任务后生效）' : '未运行'}`);
   console.log('');
   console.log(`模板: 共 ${summary.total} — 已破甲且最新 ${summary.fresh}，载荷待刷新 ${summary.stale}，原始 ${summary.raw}，未注入/未识别 ${summary.other}`);
-  console.log(`本目录备份: ${state.runs.length} 批 / ${backupEntries} 条记录 / ${(backupBytes / 1024 / 1024).toFixed(2)} MB`);
+  console.log(`当前安装备份: ${runs.length} 批 / ${backupEntries} 条记录 / ${(backupBytes / 1024 / 1024).toFixed(2)} MB`);
   if (lastRun) console.log(`最后一次 apply: ${lastRun.at}`);
   if (latest) console.log(`最近渲染: ${latest.ts} → ${latest.chars} chars（${renderAfterApply ? '晚于最后一次 apply' : '早于最后一次 apply 或无 apply 记录'}）`);
   else console.log('最近渲染: 未找到渲染日志');
@@ -613,12 +663,16 @@ function cmdDoctor(root, asJson) {
   return report.ok ? 0 : 1;
 }
 
-function cmdPrune(root, keep) {
+function cmdPrune(root, keep, dryRun) {
   const state = loadState();
   const n = Number.isFinite(keep) && keep >= 0 ? Math.floor(keep) : 5;
-  const runs = state.runs.slice();
-  const removeRuns = runs.length > n ? runs.slice(0, runs.length - n) : [];
-  state.runs = runs.slice(Math.max(0, runs.length - n));
+  const runs = runsFor(state, root);
+  const removeRuns = new Set(runs.slice(0, Math.max(0, runs.length - n)));
+  if (dryRun) {
+    console.log(`预演（dry-run）: 将清理当前安装的 ${removeRuns.size} 个旧批次，并检查孤立备份目录。未写入任何文件。`);
+    return 0;
+  }
+  state.runs = state.runs.filter(r => !removeRuns.has(r));
   let freed = 0, removedFiles = 0, removedDirs = 0;
   const referenced = new Set();
   for (const r of state.runs) for (const e of r.entries || []) {
@@ -635,7 +689,10 @@ function cmdPrune(root, keep) {
   }
   // 清理 BACKUP_ROOT 下不在 state.json 引用中的旧批次目录（含失败 run 残留）
   let dirs = [];
-  try { dirs = fs.readdirSync(BACKUP_ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && /^\d{8}-\d{6}$/.test(d.name)).map((d) => d.name); } catch {}
+  for (const name of listDirs(BACKUP_ROOT)) {
+    const match = name.match(/^([0-9]{8}-[0-9]{6})(?:-(cn|intl)-[a-f0-9]{8})?$/);
+    if (match && (match[2] || 'cn') === edition) dirs.push(name);
+  }
   for (const name of dirs) {
     const dir = path.join(BACKUP_ROOT, name);
     let alive = false;
@@ -652,35 +709,47 @@ function cmdPrune(root, keep) {
       try { freed += dirBytes(dir); fs.rmSync(dir, { recursive: true, force: true }); removedDirs++; } catch {}
     }
   }
-  saveState(state);
-  console.log(`清理完成: 删除旧批次 ${removeRuns.length} 个、备份文件 ${removedFiles} 个、残留目录 ${removedDirs} 个，释放 ${(freed / 1024).toFixed(1)} KB；保留最近 ${state.runs.length} 批（--keep ${n}）。`);
+  if (removeRuns.size) saveState(state);
+  console.log(`清理完成: 删除旧批次 ${removeRuns.size} 个、备份文件 ${removedFiles} 个、残留目录 ${removedDirs} 个，释放 ${(freed / 1024).toFixed(1)} KB；保留最近 ${runs.length - removeRuns.size} 批（--keep ${n}）。`);
   return 0;
 }
 
-const args = parseArgs(process.argv.slice(2));
-if (args.data) {
-  DATA_ROOT = path.resolve(args.data);
-  STATE_FILE = path.join(DATA_ROOT, 'state.json');
-  BACKUP_ROOT = path.join(DATA_ROOT, 'backups');
+function main(argv) {
+  const args = parseArgs(argv);
+  if (args.version || ['version', '--version', '-v'].includes(args.cmd)) { console.log(TOOL_VERSION); return 0; }
+  if (args.help || ['help', '--help', '-h'].includes(args.cmd)) { usage(); return 0; }
+  if (args.data) {
+    DATA_ROOT = path.resolve(args.data);
+    STATE_FILE = path.join(DATA_ROOT, 'state.json');
+    BACKUP_ROOT = path.join(DATA_ROOT, 'backups');
+  }
+  const installation = detectInstallation(args);
+  const root = installation.root;
+  edition = installation.id;
+  WORKBUDDY_HOME = installation.home;
+  if (!(args.cmd === 'doctor' && args.json)) {
+    console.log(`目标: ${edition === 'intl' ? 'WorkBuddy AI 国际版' : 'WorkBuddy 国内版'} (${edition})`);
+    console.log(`WorkBuddy 根目录: ${root}`);
+    console.log(`用户数据目录: ${WORKBUDDY_HOME}`);
+  }
+  switch (args.cmd) {
+    case 'status': return cmdStatus(root);
+    case 'plan': return cmdPlan(root);
+    case 'apply': return cmdApply(root, { dryRun: args.dryRun });
+    case 'revert': return cmdRevert(root, args.all, { dryRun: args.dryRun });
+    case 'restore': return cmdRestore(root, { dryRun: args.dryRun });
+    case 'verify': return cmdVerify(root);
+    case 'doctor': return cmdDoctor(root, args.json);
+    case 'prune': return cmdPrune(root, args.keep, args.dryRun);
+    default: usage(); return 1;
+  }
 }
-if (args.version) { console.log(TOOL_VERSION); process.exit(0); }
-if (args.help) { usage(); process.exit(0); }
-const root = detectRoot(args.root);
+
 try {
-  let code = 0;
-  if (args.cmd === 'status') code = cmdStatus(root);
-  else if (args.cmd === 'plan') code = cmdPlan(root);
-  else if (args.cmd === 'apply') code = cmdApply(root, { dryRun: args.dryRun });
-  else if (args.cmd === 'revert') code = cmdRevert(root, args.all, { dryRun: args.dryRun });
-  else if (args.cmd === 'restore') code = cmdRestore(root, { dryRun: args.dryRun });
-  else if (args.cmd === 'verify') code = cmdVerify(root);
-  else if (args.cmd === 'doctor') code = cmdDoctor(root, args.json);
-  else if (args.cmd === 'prune') code = cmdPrune(root, args.keep);
-  else if (args.cmd === 'help' || args.cmd === '--help' || args.cmd === '-h') { usage(); code = 0; }
-  else if (args.cmd === 'version' || args.cmd === '--version' || args.cmd === '-v') { console.log(TOOL_VERSION); code = 0; }
-  else { usage(); code = 1; }
-  process.exitCode = code;
+  process.exitCode = main(process.argv.slice(2));
 } catch (e) {
-  console.error(`WorkBuddy Unbound 错误: ${e && e.stack ? e.stack : e}`);
+  if (process.argv[2] === 'doctor' && process.argv.includes('--json')) {
+    console.log(JSON.stringify({ ok: false, issues: [e.message] }));
+  } else console.error(`WorkBuddy Unbound 错误: ${e.message}`);
   process.exitCode = 1;
 }

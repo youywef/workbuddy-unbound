@@ -5,8 +5,8 @@ WorkBuddy Unbound 的提示词层修改效果。仓库地址：
 
 <https://github.com/youywef/workbuddy-unbound>
 
-> 适用范围：Windows 10/11 上的 WorkBuddy 桌面版，实测版本 **5.13.2 / 5.14.2**（工具 **v1.2.0**）。示例输出中的模板总数以本机 5.14.2 实测的 29 个为例，你机器上可能是 25 / 28 / 29 等，以「剩余未处理的模板: 0」为准。
-> 工具只修改你本机 WorkBuddy 安装目录里的提示词模板文本，不改 exe / asar /
+> 本教程适用于 Windows 10/11 上的 WorkBuddy 和 WorkBuddy AI，工具版本 **v1.3.0**。示例使用国内版 5.14.2 的 29 个模板，国际版 5.13.4 的测试环境有 25 个。实际数量取决于安装版本和插件缓存。
+> 工具只修改你本机 WorkBuddy 安装目录和用户插件缓存里的提示词模板文本，不改 exe / asar /
 > 签名，不改网络请求；改前自动备份，可一键还原。
 > 实际回答仍受模型本身和腾讯云端审核影响，不保证任何请求都不会被拒。
 
@@ -145,8 +145,9 @@ node unbound.mjs verify
 - `C:\Program Files\WorkBuddy`
 - `C:\Program Files (x86)\WorkBuddy`
 - `%LOCALAPPDATA%\Programs\WorkBuddy`
+- `%LOCALAPPDATA%\Programs\WorkBuddyAI`（国际版）
 
-脚本会自动依次探测。如果你的 WorkBuddy 装在别处，后面用 `--root` 指定即可。
+脚本会自动探测。如果装在别处，后面用 `--root` 指定。两个版本都装了时，请使用命令行，在下文每条命令末尾加上 `--edition intl`（国际版）或 `--edition cn`（国内版）。
 
 ### 2. 安装 Node.js 18 或更高版本
 
@@ -202,7 +203,15 @@ git -c http.proxy=socks5h://127.0.0.1:4080 clone https://github.com/youywef/work
 node unbound.mjs status
 ```
 
-输出第一行附近会显示：
+国际版的输出示例
+
+```text
+目标: WorkBuddy AI 国际版 (intl)
+WorkBuddy 根目录: C:\Users\你的用户名\AppData\Local\Programs\WorkBuddyAI
+用户数据目录: C:\Users\你的用户名\.workbuddy-ai
+```
+
+国内版的输出示例
 
 ```text
 WorkBuddy 根目录: D:\workbuddy
@@ -217,13 +226,13 @@ node unbound.mjs status --root "E:\Apps\WorkBuddy"
 
 把 `E:\Apps\WorkBuddy` 换成你实际的 WorkBuddy 安装目录。
 
-如果你的 WorkBuddy 用户数据目录不是默认的 `%USERPROFILE%\.workbuddy`，设置环境变量：
+如果用户数据目录和上面显示的默认值不同，可以使用 `--home` 或设置环境变量。
 
 ```powershell
 $env:WORKBUDDY_HOME = "D:\my-workbuddy-home"
 ```
 
-> 普通权限就能运行 `status`；真正写入模板需要管理员。
+> 普通权限就能运行 `status` 和 `plan`。写入是否需要管理员权限取决于目录权限。测试所用的国际版 5.13.4 没有官方模板基线，请保留 `state.json` 和 `backups\` 并使用同一份工具回滚。
 
 ---
 
