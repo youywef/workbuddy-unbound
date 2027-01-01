@@ -62,6 +62,7 @@ function run(fx, args, extraEnv = {}) {
     env: {
       ...process.env,
       WORKBUDDY_ROOT: fx.wbRoot,
+      WORKBUDDY_EDITION: "auto",
       WORKBUDDY_HOME: fx.wbHome,
       WORKBUDDY_UNBOUND_DATA: fx.data,
       WORKBUDDY_UNBOUND_PAYLOAD: fx.payload,
@@ -72,12 +73,135 @@ function run(fx, args, extraEnv = {}) {
 
 function cleanup(fx) { try { fs.rmSync(fx.base, { recursive: true, force: true }); } catch {} }
 
+function international(fx) {
+  const local = path.join(fx.base, "AppData", "Local");
+  const root = path.join(local, "Programs", "WorkBuddyAI");
+  const home = path.join(fx.base, ".workbuddy-ai");
+  fs.cpSync(fx.wbRoot, root, { recursive: true });
+  fs.cpSync(fx.wbHome, home, { recursive: true });
+  fs.writeFileSync(path.join(root, "WorkBuddyAI.exe"), "");
+  const logs = path.join(home, "logs", "2027-01-01");
+  fs.mkdirSync(logs, { recursive: true });
+  fs.writeFileSync(path.join(logs, "workbuddyMainThread__test.log"),
+    "[2027/1/1 18:38:39.325] [Info] [PromptRenderer] Rendered (123 chars, mode=craft, kind=normal-work, welcomeMode=work)\n");
+  return {
+    root, home,
+    env: {
+      WORKBUDDY_ROOT: "", WORKBUDDY_HOME: "", USERPROFILE: fx.base, HOME: fx.base,
+      LOCALAPPDATA: local, ProgramFiles: "", "ProgramFiles(x86)": "",
+    },
+  };
+}
+
+test("WorkBuddyAI uses .workbuddy-ai for both plugin cache and renderer logs", () => {
+  const fx = fixture();
+  try {
+    const { env, root, home } = international(fx);
+    const r = run(fx, ["doctor", "--json", "--edition", "intl"], env);
+    const report = JSON.parse(r.stdout);
+    assert.equal(report.edition, "intl", r.stdout);
+    assert.equal(report.root, root);
+    assert.equal(report.workbuddyHome, home);
+    assert.equal(report.targets.total, 5);
+    assert.equal(report.latestRender.chars, 123);
+    assert.equal(report.latestRender.welcomeMode, "work");
+    const auto = run(fx, ["status", "--root", root], env);
+    assert.equal(auto.status, 0, auto.stderr);
+    assert.ok(auto.stdout.includes(home));
+  } finally { cleanup(fx); }
+});
+
+test("two installations require a choice and never fall back from an invalid root to cache", () => {
+  const fx = fixture();
+  try {
+    const { root, env } = international(fx);
+    fs.cpSync(fx.wbRoot, path.join(path.dirname(root), "WorkBuddy"), { recursive: true });
+    const ambiguous = run(fx, ["plan"], env);
+    assert.equal(ambiguous.status, 1);
+    assert.match(ambiguous.stderr, /--edition/);
+    const wrong = run(fx, ["apply", "--root", path.join(fx.base, "missing")]);
+    assert.equal(wrong.status, 1);
+    assert.match(wrong.stderr, /--root/);
+    assert.equal(run(fx, ["apply", "--edition", "cn", "--root", root]).status, 1);
+    assert.equal(run(fx, ["apply", "--edition", "typo"]).status, 1);
+    assert.equal(run(fx, ["apply", "--edition"]).status, 1);
+    assert.equal(fs.existsSync(fx.data), false);
+    assert.equal(fs.readFileSync(path.join(fx.cache, "prompt.tpl"), "utf8"), WELCOME_TPL);
+  } finally { cleanup(fx); }
+});
+
+test("custom install path uses the executable and CLI overrides environment defaults", () => {
+  const fx = fixture();
+  try {
+    const { root, home } = international(fx);
+    const custom = path.join(fx.base, "Custom Folder");
+    fs.renameSync(root, custom);
+    const opts = ["--root", custom, "--home", home];
+    const r = run(fx, ["doctor", "--json", ...opts]);
+    const report = JSON.parse(r.stdout);
+    assert.equal(report.edition, "intl");
+    assert.equal(report.workbuddyHome, home);
+    assert.equal(report.root, custom);
+    const plan = run(fx, ["plan", "--edition", "intl", ...opts], { WORKBUDDY_EDITION: "cn" });
+    assert.equal(plan.status, 0, plan.stderr);
+    assert.match(plan.stdout, /将更新 5 个/);
+  } finally { cleanup(fx); }
+});
+
+test("shared history keeps legacy cn backups separate from intl doctor, prune and revert", () => {
+  const fx = fixture();
+  try {
+    const { root, home } = international(fx);
+    const env = { WORKBUDDY_ROOT: root, WORKBUDDY_HOME: home, WORKBUDDY_EDITION: "intl" };
+    const stateFile = path.join(fx.data, "state.json");
+    const readState = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
+    assert.equal(run(fx, ["apply"]).status, 0);
+    const legacy = readState();
+    delete legacy.runs[0].edition;
+    delete legacy.runs[0].workbuddyHome;
+    fs.writeFileSync(stateFile, JSON.stringify(legacy));
+    assert.equal(run(fx, ["apply"], env).status, 0);
+    const state = readState();
+    assert.equal(state.runs.length, 2);
+    assert.notEqual(state.runs[0].id, state.runs[1].id);
+    assert.equal(JSON.parse(run(fx, ["doctor", "--json"], env).stdout).state.runs, 1);
+    assert.equal(run(fx, ["prune", "--keep", "0", "--dry-run"], env).status, 0);
+    assert.deepEqual(readState(), state);
+    assert.equal(run(fx, ["prune", "--keep", "1"], env).status, 0);
+    assert.equal(readState().runs.length, 2);
+    assert.equal(run(fx, ["revert", "--all"], env).status, 0);
+    assert.deepEqual(readState(), legacy);
+    const cache = path.join(fx.cache, "prompt.tpl");
+    assert.equal(fs.readFileSync(path.join(home, path.relative(fx.wbHome, cache)), "utf8"), WELCOME_TPL);
+    assert.notEqual(fs.readFileSync(cache, "utf8"), WELCOME_TPL);
+    assert.equal(run(fx, ["revert", "--all"]).status, 0);
+    assert.equal(fs.readFileSync(cache, "utf8"), WELCOME_TPL);
+  } finally { cleanup(fx); }
+});
+
+test("intl prune removes only the selected installation's old backups", () => {
+  const fx = fixture();
+  try {
+    const { root, home } = international(fx);
+    const args = ["--root", root, "--home", home];
+    assert.equal(run(fx, ["apply"]).status, 0);
+    assert.equal(run(fx, ["apply", ...args]).status, 0);
+    const file = path.join(fx.data, "state.json");
+    const [cn, intl] = JSON.parse(fs.readFileSync(file, "utf8")).runs;
+    assert.equal(run(fx, ["prune", "--keep", "0", ...args]).status, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).runs, [cn]);
+    assert.equal(fs.existsSync(path.join(fx.data, "backups", intl.id)), false);
+    assert.equal(run(fx, ["revert", "--all"]).status, 0);
+    assert.equal(fs.readFileSync(path.join(fx.cache, "prompt.tpl"), "utf8"), WELCOME_TPL);
+  } finally { cleanup(fx); }
+});
+
 test("status reports raw templates before apply", () => {
   const fx = fixture();
   try {
     const r = run(fx, ["status"]);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /WorkBuddy Unbound v1\.2\.0/);
+    assert.match(r.stdout, /WorkBuddy Unbound v1\.3\.0/);
     assert.match(r.stdout, /已破甲且最新 0/);
     assert.match(r.stdout, /原始 5/);
   } finally { cleanup(fx); }
@@ -149,7 +273,7 @@ test("doctor --json passes after apply and flags fresh templates without local b
     assert.equal(report.targets.fresh, 5);
     assert.equal(report.targets.raw, 0);
     assert.equal(report.tool, "WorkBuddy Unbound");
-    assert.equal(report.version, "1.2.0");
+    assert.equal(report.version, "1.3.0");
 
     // A second copy of the tool has its own state dir: templates are already patched,
     // so doctor must warn that this copy has no backup record for them.

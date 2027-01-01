@@ -2,11 +2,24 @@
 
 给 WorkBuddy 桌面版做**提示词层全量破甲**的开源工具：清掉系统提示词里的限制块，在所有提示词入口追加本机最高准则 `workbuddy_local_override rev="2"`，并改写 user-context 里“自定义指令与安全规则冲突时失效”的条款、中立化产品身份。备份优先、可一键回滚、零依赖、不改安装包或签名。
 
-> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（在 WorkBuddy **5.13.2 / 5.14.2** 实测；当前工具版本 **v1.2.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
-> 本项目与腾讯 / WorkBuddy 官方无关，只修改你本机安装目录里的提示词模板文件。
+> 支持 **Windows 上的 WorkBuddy 国内版和 WorkBuddy AI 国际版**。国内版测试版本为 5.13.2 和 5.14.2。国际版已在 5.13.4 上验证目录识别、日志读取和只读预演，并在模板副本上验证写入和回滚。工具版本 **v1.3.0**，见 [CHANGELOG.md](CHANGELOG.md)。
+> 本项目与腾讯 / WorkBuddy 官方无关。工具会修改安装目录和用户插件缓存中的提示词模板。
 > 改的是本地提示词层；腾讯云端模型对齐与内容审核仍可能存在，不能保证任何请求都零拒绝。
 >
 > 📘 **第一次使用？看图文步骤教程：[TUTORIAL.md](TUTORIAL.md)**（下载项目 → 管理员 apply → 重启新建任务 → verify/回滚）。
+
+## 国际版 WorkBuddy AI
+
+只有一个安装时，原有命令和批处理会自动选择版本。两个版本同时安装时，脚本会停下来提示选择。请在工具目录打开 PowerShell，先检查目标路径并预演。
+
+```powershell
+node unbound.mjs status --edition intl
+node unbound.mjs plan --edition intl
+```
+
+国际版默认使用 `%LOCALAPPDATA%\Programs\WorkBuddyAI` 和 `%USERPROFILE%\.workbuddy-ai`。确认路径后，后续命令都保留 `--edition intl`。国内版使用 `--edition cn`。
+
+**请保留当前工具目录里的 `state.json` 和 `backups\`。** 测试所用的国际版 5.13.4 没有 `prompt-template-baseline`。回滚请在同一份工具里运行 `node unbound.mjs revert --all --edition intl`。不要在需要回滚时清理这些备份。
 
 ## 效果预览
 
@@ -64,7 +77,7 @@ WorkBuddy 在本地用 Nunjucks 模板拼系统提示词，日志里能看到 `[
 
 ## 快速开始
 
-环境：Windows 10/11、[Node.js](https://nodejs.org/zh-cn) 18+（`node` 在 PATH 中，或装在默认位置 `C:\Program Files\nodejs\node.exe`）、已安装 WorkBuddy 桌面版（默认 `D:\workbuddy`）。
+环境：Windows 10/11、[Node.js](https://nodejs.org/zh-cn) 18+（`node` 在 PATH 中，或装在默认位置 `C:\Program Files\nodejs\node.exe`）、已安装 WorkBuddy 或 WorkBuddy AI 桌面版。
 
 ### ⚠️ 必装软件：先下载 Node.js 18+
 
@@ -98,7 +111,7 @@ node unbound.mjs revert --all --dry-run  # 预演回滚
 node unbound.mjs restore --dry-run # 预演：按 WorkBuddy 官方基线恢复（不需要本机备份）
 node unbound.mjs restore           # 从官方基线恢复主模板为官方原始内容
 node unbound.mjs prune --keep 5    # 清理旧备份批次与孤儿目录，默认保留最近 5 批
-node unbound.mjs --version         # 显示工具版本（当前 1.1.0）
+node unbound.mjs --version         # 显示工具版本
 ```
 
 `--data <目录>`（或环境变量 `WORKBUDDY_UNBOUND_DATA`）可以把 `state.json` / `backups/` 指到独立目录。**注意：每份工具副本默认各用各的数据目录**——从副本 A apply 的备份，副本 B 的 revert 看不到；`doctor` 会提醒这种情况。
@@ -123,13 +136,20 @@ node unbound.mjs verify
 
 ## 安装目录探测
 
-自动尝试：`--root`、环境变量 `WORKBUDDY_ROOT`、`D:\workbuddy`、`%ProgramFiles%\WorkBuddy`、`%ProgramFiles(x86)%\WorkBuddy`、`%LOCALAPPDATA%\Programs\WorkBuddy`。都没有时：
+自动探测会检查脚本所在目录，以及 `D:\`、`%ProgramFiles%`、`%ProgramFiles(x86)%`、`%LOCALAPPDATA%\Programs` 下的 `WorkBuddy`、`WorkBuddyAI` 和 `WorkBuddy AI`。自定义安装目录请指向包含 `versions` 的文件夹。
 
 ```powershell
 node unbound.mjs status --root "E:\Apps\WorkBuddy"
+node unbound.mjs status --edition intl --root "E:\Apps\WorkBuddyAI"
 ```
 
-用户数据目录默认 `%USERPROFILE%\.workbuddy`，可用 `WORKBUDDY_HOME` 覆盖。
+| 命令行参数 | 环境变量 | 默认值 |
+|---|---|---|
+| `--edition` | `WORKBUDDY_EDITION` | `auto` 根据可执行文件和目录名识别。也可指定 `cn` 或 `intl` |
+| `--root` | `WORKBUDDY_ROOT` | 自动探测安装位置 |
+| `--home` | `WORKBUDDY_HOME` | 国内版为 `%USERPROFILE%\.workbuddy`，国际版为 `%USERPROFILE%\.workbuddy-ai` |
+
+命令行优先于对应环境变量。指定的安装目录无效或版本冲突时会退出，不会改用其他安装或单独处理缓存。若有多个匹配安装，请用 `--root` 选定一个。回滚时沿用写入时的安装目录、用户目录和备份目录。旧版记录按安装目录匹配。
 
 ## 回滚与升级
 
@@ -140,8 +160,8 @@ node unbound.mjs status --root "E:\Apps\WorkBuddy"
 
 ## FAQ
 
-**为什么必须管理员？**
-安装目录模板 ACL 只允许 Administrators / SYSTEM 写入，普通权限会报 `EPERM`。批处理控制流是纯 ASCII，中文由 Node 输出，避免 cmd 代码页拆坏引号。
+**什么时候需要管理员权限？**
+只读检查通常无需管理员权限。写入权限取决于安装位置和文件权限。遇到 `EPERM` 或 `EACCES` 时先确认目录是否正确，以及文件是否被占用。
 
 **会不会弄坏 WorkBuddy？**
 只改文本模板，不改 exe / asar / 签名 / 网络请求。改前逐字节备份在 `backups\`；按 `revert.cmd` 或重装官方包即可恢复。如出现 Nunjucks 报错说明模板被改坏，直接回滚。
@@ -167,7 +187,7 @@ node unbound.mjs status --root "E:\Apps\WorkBuddy"
 node --test test/unbound.test.mjs
 ```
 
-覆盖（10 项）：status、plan 不落盘、apply 清理限制块并保留 `tool_usage_policy`、幂等、doctor JSON、revert 逐字节还原、备份损坏自动改用官方基线、无基线时跳过损坏备份、删除 state/backups 后 `restore` 仍可从官方基线恢复、prune 清理旧批次。
+测试覆盖国内版和国际版的目录识别、缓存与日志选择、双版本共存、错误路径、共享数据目录、旧版记录、只读预演、幂等写入、逐字节回滚、基线恢复和备份清理。
 
 欢迎 PR / issue。发布前确认 `git status` 不含 `backups/`、`state.json`、`*.log`。
 
