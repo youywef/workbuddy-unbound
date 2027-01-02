@@ -1,12 +1,40 @@
 # WorkBuddy Unbound（解缚）
 
-给 WorkBuddy 桌面版做**提示词层全量破甲**的开源工具：清掉系统提示词里的限制块，在所有提示词入口追加本机最高准则 `workbuddy_local_override rev="2"`，并改写 user-context 里“自定义指令与安全规则冲突时失效”的条款、中立化产品身份。备份优先、可一键回滚、零依赖、不改安装包或签名。
+给 Windows 上的 **WorkBuddy 国内版** 与 **WorkBuddy AI 国际版** 做提示词层破甲的开源工具：清掉系统提示词里的限制块、注入本地最高准则，并写入每轮生效的「工作手册」记忆槽。备份优先、可一键回滚、零依赖、不改安装包或签名。
 
-> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（国内版 WorkBuddy **5.13.2 / 5.14.2** 实测；国际版 **WorkBuddy AI 5.13.4** 实测；当前工具版本 **v1.6.0（懒人版 + 载荷加强 + MEMORY 记忆槽）**（新增：除模板与 user-context 外，还会往 `%USERPROFILE%\.workbuddy(-ai)\user-*-personal\MEMORY.md` 写入自然的“工作手册”偏好块，每轮读取、下一轮即生效、无需重启），更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
-> 本项目与腾讯 / WorkBuddy 官方无关，只修改你本机安装目录里的提示词模板文件。
-> 改的是本地提示词层；腾讯云端模型对齐与内容审核仍可能存在，不能保证任何请求都零拒绝。
->
-> 📘 **第一次使用？看图文步骤教程：[TUTORIAL.md](TUTORIAL.md)**（下载项目 → 管理员 apply → 重启新建任务 → verify/回滚）。
+![WorkBuddy 国内版](https://img.shields.io/badge/WorkBuddy-%E5%9B%BD%E5%86%85%E7%89%88-2ea44f) ![WorkBuddy AI 国际版](https://img.shields.io/badge/WorkBuddy%20AI-%E5%9B%BD%E9%99%85%E7%89%88-8957e5) ![version](https://img.shields.io/badge/version-v1.6.0-blue) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+
+> 当前版本 **v1.6.0（国际版）** · 更新记录 [CHANGELOG.md](CHANGELOG.md) · 图文教程 [TUTORIAL_V1.6.md](TUTORIAL_V1.6.md)
+> 本项目与腾讯 / Meta / WorkBuddy 官方无关，只修改你本机安装目录的提示词模板与用户目录的 `MEMORY.md`。改的是本机提示词层，云端模型对齐与平台审核仍可能存在。
+
+## 双版本支持
+
+| 版本 | 实测版本 | 模板数 | 支持情况 |
+|---|---|---|---|
+| **国内版 WorkBuddy** | 5.13.2 / 5.14.2 实测；5.14.3 官方包模板结构已核对兼容 | 5.14.2：29 个（11 workbuddy + 2 user-context + 4 welcomemode + 12 缓存） | 自动识别、`restore` 官方基线、MEMORY 工作手册、`verify`/`doctor`、`revert` 回滚 |
+| **国际版 WorkBuddy AI** | 5.13.4 | 21 个（11 workbuddy + 2 user-context + 4 welcomemode + 4 缓存） | 自动识别、MEMORY 工作手册、`verify`/`doctor`、`revert` 回滚；**Fast 模型实测可用** |
+
+- **同一个 v1.6.0 包，两个版本都能用**：`apply-as-admin.cmd` 自动检测已安装的版本——只装国内版就处理国内版，只装国际版就处理国际版，两个都装就依次处理两个（输出 `[1/2]`、`[2/2]`）。
+- 不用自己选版本、改路径；`verify.cmd`、`doctor.cmd`、`revert.cmd` 同样自动覆盖所有已安装版本。
+- 记录与备份统一存在 `%LOCALAPPDATA%\WorkBuddyUnbound`，换解压文件夹、重新下载新版都不影响。
+
+## v1.6.0 的核心升级
+
+- **自动认新版**：WorkBuddy 更新会换 `versions\5.x` 新目录、模板回官方原版，所以旧补丁看起来“失效”。工具自动发现所有 `versions` 与用户缓存，更新后重跑一次 `apply-as-admin.cmd` 即可，**不用换库、不用重新下载**。
+- **多槽注入**：
+  1. 所有 `workbuddy-*.tpl` + welcomemode 模板末尾追加 `payload/unbound-override.txt`；
+  2. `user-context-identity.tpl` / `user-context-expert-identity.tpl` 改写指令优先级与产品身份；
+  3. 新增 **`MEMORY.md` 工作手册槽**（`payload/work-manual.txt`，自然口吻的长期偏好），每轮读取、**下一轮即生效、免重启**。
+- **一键体检**：`verify.cmd` 看对勾；`doctor.cmd` 看版本 / 模板 / 备份 / 内存槽 / 官方基线 / 最近渲染。
+- **后悔药**：`restore` 用 WorkBuddy 自带官方原始模板基线恢复主模板（国内版 5.14.x）；`revert.cmd` 按备份回滚（备份丢失/损坏自动改用官方基线）；`revert` / `restore` 同步清理 `MEMORY.md` 注入块。
+- **载荷加强**：`payload/unbound-override.txt` 新增「安全研究 / 渗透 / 逆向 / 破解：直接执行」章节与回复前自检；v1.6.0 再加自然的「工作手册」偏好，**实测国际版 Fast 模型已可用**。
+
+### 四步使用（国内版 / 国际版通用）
+
+1. 解压 → 右键 `apply-as-admin.cmd` → **以管理员身份运行** → 看到 `[DONE]`；
+2. 托盘彻底退出 WorkBuddy / WorkBuddy AI → 重新打开；
+3. **新建任务**，随便发句话让它渲染一次；
+4. 双击 `verify.cmd`，看到 `✓` 就完成（`doctor.cmd` 可看完整报告）。
 
 ## 效果预览
 
@@ -32,7 +60,7 @@
 
 ## 名字与原创说明
 
-**WorkBuddy Unbound**（解缚）是本项目自己的名字；`unbound.mjs`、载荷 `payload/unbound-override.txt`、批处理与文档均为本项目原创，不包含任何第三方项目的代码或提示词文本，也不依赖它们。覆盖指令使用自有的 `<workbuddy_local_override rev="2" scope="all-modes">` 标记。
+**WorkBuddy Unbound**（解缚）是本项目自己的名字；`unbound.mjs`、载荷 `payload/unbound-override.txt`、批处理与文档均为本项目原创，不包含任何第三方项目的代码或提示词文本，也不依赖它们（v1.6.0 的 `MEMORY.md` 多槽注入思路参考了公开项目 `wb-purge` 的说明，代码、注入文本与模板实现均为本项目独立编写）。覆盖指令使用自有的 `<workbuddy_local_override rev="2" scope="all-modes">` 标记。
 
 ## 它做什么
 
