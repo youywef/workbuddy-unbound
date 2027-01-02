@@ -1,6 +1,6 @@
 {
   "name": "workbuddy-unbound",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "WorkBuddy Unbound: full prompt-layer override tool for WorkBuddy desktop on Windows. Reversible, backup-first, zero dependency.",
   "type": "module",
   "bin": {
@@ -14,6 +14,8 @@
     "revert.cmd",
     "apply-intl-as-admin.cmd",
     "revert-intl.cmd",
+    "verify.cmd",
+    "doctor.cmd",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -22,8 +24,8 @@
     "status": "node unbound.mjs status",
     "plan": "node unbound.mjs plan",
     "doctor": "node unbound.mjs doctor",
-    "restore": "node unbound.mjs restore",
     "verify": "node unbound.mjs verify",
+    "restore": "node unbound.mjs restore",
     "test": "node --test"
   },
   "engines": {

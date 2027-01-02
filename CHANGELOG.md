@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0 — 2027-01-02（懒人版）
+
+### Changed
+
+- **自动识别全部已安装版本**：不带 `--root` 时，`apply / revert / verify / doctor / plan / restore` 会自动遍历所有检测到的国内版 WorkBuddy 与国际版 WorkBuddy AI（输出带 `[1/2] [2/2]` 分段）。`--root` 仍可用于只处理指定目录。
+- **统一共享数据目录**：`state.json` / `backups` 默认存到 `%LOCALAPPDATA%\WorkBuddyUnbound`，解压到哪个文件夹、换新解压包都共用同一份记录；不再出现“换个文件夹就没有 apply 记录 / 不能 revert”。`--data` / `WORKBUDDY_UNBOUND_DATA` 仍可覆盖。
+- `verify` / `doctor` / `revert` 只取属于当前安装根目录的批次（共享 state 下多个版本互不干扰）；`loadState` 按 `at` 时间排序，`doctor` 的备份计数按当前版本统计。
+- 新增 `verify.cmd`、`doctor.cmd` 双击脚本。
+- 批处理备份批次 ID 加随机后缀，避免同一秒内对国内版+国际版先后 apply 时目录冲突；`prune` 的目录匹配同步兼容。
+
+### Verified
+
+- 本机同时装有国内版 5.14.2 与国际版 5.13.4：`node unbound.mjs doctor` 自动输出两段，均 `结论: 通过`、`✓ 生效模板已全部破甲…最近一次渲染晚于 apply`；两边各自 1 批 / 21 条可用备份记录。
+- 测试 11 项全部通过（含新的国际版自动识别与共享数据目录下的按根目录隔离）。
+
 ## 1.3.0 — 2027-01-02
 
 ### Added

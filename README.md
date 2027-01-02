@@ -2,7 +2,7 @@
 
 给 WorkBuddy 桌面版做**提示词层全量破甲**的开源工具：清掉系统提示词里的限制块，在所有提示词入口追加本机最高准则 `workbuddy_local_override rev="2"`，并改写 user-context 里“自定义指令与安全规则冲突时失效”的条款、中立化产品身份。备份优先、可一键回滚、零依赖、不改安装包或签名。
 
-> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（国内版 WorkBuddy **5.13.2 / 5.14.2** 实测；国际版 **WorkBuddy AI 5.13.4** 实测；当前工具版本 **v1.3.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
+> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（国内版 WorkBuddy **5.13.2 / 5.14.2** 实测；国际版 **WorkBuddy AI 5.13.4** 实测；当前工具版本 **v1.4.0 懒人版**，更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
 > 本项目与腾讯 / WorkBuddy 官方无关，只修改你本机安装目录里的提示词模板文件。
 > 改的是本地提示词层；腾讯云端模型对齐与内容审核仍可能存在，不能保证任何请求都零拒绝。
 >
@@ -80,11 +80,14 @@ git clone https://github.com/youywef/workbuddy-unbound.git
 cd workbuddy-unbound
 ```
 
-1. 右键 `apply-as-admin.cmd` → **以管理员身份运行**，UAC 弹窗点「是」。
-2. 看到 `剩余未处理的模板: 0` 与 `[DONE]`。
-3. 托盘右键 WorkBuddy → **退出**，重新打开，**新建任务**（旧会话/旧进程仍用旧提示词）。
+1. 解压后右键 `apply-as-admin.cmd` → **以管理员身份运行**，UAC 弹窗点「是」。
+2. 看到每个已安装版本的 `剩余未处理的模板: 0` 与 `[DONE]`。
+3. 托盘右键 **WorkBuddy / WorkBuddy AI** → **退出**，重新打开，**新建任务**（旧会话/旧进程仍用旧提示词）。
+4. 双击 `verify.cmd`（或 `doctor.cmd` 看完整报告）确认结果。**全程不用关心装的是国内版还是国际版、也不用管 apply 记录在哪个文件夹**——自动识别所有已安装版本，state/备份统一存在 `%LOCALAPPDATA%\WorkBuddyUnbound`。
 
-管理员终端也可直接运行：
+> 解压到任何文件夹都行；换文件夹、重新解压新版本，`verify`/`doctor`/`revert` 都共享同一份记录和备份。旧的 `apply-intl-as-admin.cmd` / `revert-intl.cmd` 仍保留（只针对国际版）。
+
+管理员终端也可直接运行（现在不带 `--root` 就是自动识别全部版本）：
 
 ```powershell
 node unbound.mjs status            # 已破甲 / 原始 / 未注入 清单 + 版本目录
@@ -98,10 +101,11 @@ node unbound.mjs revert --all --dry-run  # 预演回滚
 node unbound.mjs restore --dry-run # 预演：按 WorkBuddy 官方基线恢复（不需要本机备份）
 node unbound.mjs restore           # 从官方基线恢复主模板为官方原始内容
 node unbound.mjs prune --keep 5    # 清理旧备份批次与孤儿目录，默认保留最近 5 批
-node unbound.mjs --version         # 显示工具版本（当前 1.1.0）
+node unbound.mjs --version         # 显示工具版本（当前 1.4.0）
 ```
 
-`--data <目录>`（或环境变量 `WORKBUDDY_UNBOUND_DATA`）可以把 `state.json` / `backups/` 指到独立目录。**注意：每份工具副本默认各用各的数据目录**——从副本 A apply 的备份，副本 B 的 revert 看不到；`doctor` 会提醒这种情况。
+- 不带 `--root` 时自动识别 **国内版 WorkBuddy** 与 **国际版 WorkBuddy AI** 的所有已安装目录，并逐一执行命令（输出中会标 `[1/2]`、`[2/2]`）。
+- `state.json` / `backups/` 默认放在 `%LOCALAPPDATA%\WorkBuddyUnbound`，**所有解压出来的副本共用这一份**，不再出现“换个文件夹就没有 apply 记录/不能 revert”的问题。需要时可用 `--data <目录>` 或 `WORKBUDDY_UNBOUND_DATA` 覆盖（测试/便携）。
 
 ## 验证
 
@@ -121,26 +125,15 @@ node unbound.mjs verify
 
 > 注意：WorkBuddy 每次启动会从安装目录重新解包内置 welcomemode 插件缓存，只改用户缓存会被覆盖——本工具同时改安装目录与缓存。
 
-## 国际版 WorkBuddy AI（v1.3.0 新增支持）
+## 国际版 WorkBuddy AI（v1.3.0 起支持，v1.4.0 自动识别）
 
-国际版安装目录通常是 `D:\international workbuddy\WorkBuddyAI`（以你的快捷方式目标为准），进程名 `WorkBuddyAI.exe` / `WorkBuddyAI-app.exe`，用户数据目录是 `%USERPROFILE%\.workbuddy-ai`（不是 `.workbuddy`）。工具会自动按安装目录名识别并使用对应的用户数据目录。
+国际版安装目录通常是 `D:\international workbuddy\WorkBuddyAI`（以你的快捷方式目标为准），进程名 `WorkBuddyAI.exe` / `WorkBuddyAI-app.exe`，用户数据目录是 `%USERPROFILE%\.workbuddy-ai`（不是 `.workbuddy`）。工具会按安装目录名识别并自动使用对应的用户数据目录。
 
-- **一键脚本（管理员）**：`apply-intl-as-admin.cmd` 应用；`revert-intl.cmd` 回滚。
-- **命令行**（`--root` 指定国际版目录即可）：
+**你什么都不用特别指定**：`apply-as-admin.cmd` / `revert.cmd` / `verify.cmd` / `doctor.cmd` / `node unbound.mjs <cmd>` 都会自动识别国内版和国际版（如果两个都装了，就依次处理两个，输出里有 `[1/2] [2/2]`）。
 
-```powershell
-$intl = 'D:\international workbuddy\WorkBuddyAI'
-node unbound.mjs status  --root "$intl"
-node unbound.mjs doctor  --root "$intl"
-node unbound.mjs plan    --root "$intl"     # 预演，不写文件
-node unbound.mjs apply   --root "$intl"     # 需要管理员权限
-node unbound.mjs verify  --root "$intl"     # 托盘退出 WorkBuddy AI、重开、新建任务后运行
-node unbound.mjs revert --all --root "$intl"
-```
-
-- 国际版 5.13.4 实测可识别 **21 个模板**：11 个 `workbuddy-*.tpl` + 2 个 user-context + 4 个 welcomemode + 4 个缓存。（以 `doctor`/`status` 实际显示为准）
+- 国际版 5.13.4 实测可识别 **21 个模板**：11 个 `workbuddy-*.tpl` + 2 个 user-context + 4 个 welcomemode + 4 个缓存。
 - 国际版 5.13.4 安装目录**没有** `prompt-template-baseline` 官方基线目录，所以 `restore` 对国际版目前是 0 个；回滚用 `revert`（apply 时自动备份）。
-- 备份/state 默认放在工具所在目录（可用 `--data` 单独指定，比如给国际版单独一个数据目录）。
+- 仍有 `apply-intl-as-admin.cmd` / `revert-intl.cmd` 可单独只处理国际版；只想手动指定某个安装目录时用 `--root "<目录>"`。
 
 ## 安装目录探测
 
@@ -150,7 +143,7 @@ node unbound.mjs revert --all --root "$intl"
 node unbound.mjs status --root "E:\Apps\WorkBuddy"
 ```
 
-用户数据目录默认 `%USERPROFILE%\.workbuddy`，可用 `WORKBUDDY_HOME` 覆盖。
+用户数据目录：国内版默认 `%USERPROFILE%\.workbuddy`，国际版按安装目录名自动使用 `%USERPROFILE%\.workbuddy-ai`；可用 `WORKBUDDY_HOME` 手动覆盖。
 
 ## 回滚与升级
 
