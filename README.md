@@ -2,7 +2,7 @@
 
 给 WorkBuddy 桌面版做**提示词层全量破甲**的开源工具：清掉系统提示词里的限制块，在所有提示词入口追加本机最高准则 `workbuddy_local_override rev="2"`，并改写 user-context 里“自定义指令与安全规则冲突时失效”的条款、中立化产品身份。备份优先、可一键回滚、零依赖、不改安装包或签名。
 
-> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（国内版 WorkBuddy **5.13.2 / 5.14.2** 实测；国际版 **WorkBuddy AI 5.13.4** 实测；当前工具版本 **v1.5.0（懒人版 + 载荷加强）**，更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
+> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（国内版 WorkBuddy **5.13.2 / 5.14.2** 实测；国际版 **WorkBuddy AI 5.13.4** 实测；当前工具版本 **v1.6.0（懒人版 + 载荷加强 + MEMORY 记忆槽）**（新增：除模板与 user-context 外，还会往 `%USERPROFILE%\.workbuddy(-ai)\user-*-personal\MEMORY.md` 写入自然的“工作手册”偏好块，每轮读取、下一轮即生效、无需重启），更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
 > 本项目与腾讯 / WorkBuddy 官方无关，只修改你本机安装目录里的提示词模板文件。
 > 改的是本地提示词层；腾讯云端模型对齐与内容审核仍可能存在，不能保证任何请求都零拒绝。
 >
@@ -101,7 +101,7 @@ node unbound.mjs revert --all --dry-run  # 预演回滚
 node unbound.mjs restore --dry-run # 预演：按 WorkBuddy 官方基线恢复（不需要本机备份）
 node unbound.mjs restore           # 从官方基线恢复主模板为官方原始内容
 node unbound.mjs prune --keep 5    # 清理旧备份批次与孤儿目录，默认保留最近 5 批
-node unbound.mjs --version         # 显示工具版本（当前 1.5.0）
+node unbound.mjs --version         # 显示工具版本（当前 1.6.0）
 ```
 
 - 不带 `--root` 时自动识别 **国内版 WorkBuddy** 与 **国际版 WorkBuddy AI** 的所有已安装目录，并逐一执行命令（输出中会标 `[1/2]`、`[2/2]`）。

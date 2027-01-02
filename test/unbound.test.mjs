@@ -92,7 +92,10 @@ function fixtureIntl() {
   const cache = path.join(wbHome, "plugins", "cache", "workbuddy-builtin", "welcomemode-code", "5.13.4-wb.test");
   fs.mkdirSync(cache, { recursive: true });
   fs.writeFileSync(path.join(cache, "prompt.tpl"), WELCOME_TPL);
-  return { base, wbRoot, wbHome, data, payload, tdir, welcome, cache };
+  const identity = path.join(wbHome, "user-intl-test-personal");
+  fs.mkdirSync(identity, { recursive: true });
+  fs.writeFileSync(path.join(identity, "SOUL.md"), "soul fixture\n");
+  return { base, wbRoot, wbHome, data, payload, tdir, welcome, cache, identity };
 }
 
 function runIntl(fx, args) {
@@ -113,7 +116,7 @@ test("status reports raw templates before apply", () => {
   try {
     const r = run(fx, ["status"]);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /WorkBuddy Unbound v1\.5\.0/);
+    assert.match(r.stdout, /WorkBuddy Unbound v1\.6\.0/);
     assert.match(r.stdout, /已破甲且最新 0/);
     assert.match(r.stdout, /原始 5/);
   } finally { cleanup(fx); }
@@ -185,7 +188,7 @@ test("doctor --json passes after apply and flags fresh templates without local b
     assert.equal(report.targets.fresh, 5);
     assert.equal(report.targets.raw, 0);
     assert.equal(report.tool, "WorkBuddy Unbound");
-    assert.equal(report.version, "1.5.0");
+    assert.equal(report.version, "1.6.0");
 
     // A second copy of the tool has its own state dir: templates are already patched,
     // so doctor must warn that this copy has no backup record for them.
@@ -321,5 +324,17 @@ test("international WorkBuddy AI root auto-uses ~/.workbuddy-ai and applies 5 te
     assert.ok(r.workbuddyHome.endsWith(".workbuddy-ai"), r.workbuddyHome);
     assert.equal(r.targets.fresh, 5);
     assert.equal(r.officialBaseline.coveredTargets, 0);
+
+    const memFile = path.join(fx.identity, "MEMORY.md");
+    assert.ok(fs.existsSync(memFile), "MEMORY.md should be created by apply");
+    const memText = fs.readFileSync(memFile, "utf8");
+    assert.ok(memText.includes("workbuddy-unbound:memory:start"));
+    assert.ok(memText.includes("工作手册"));
+    assert.ok(memText.length <= 4000);
+    assert.equal(r.memorySlot.present, true);
+
+    const rv = runIntl(fx, ["revert", "--all"]);
+    assert.equal(rv.status, 0, rv.stdout + rv.stderr);
+    assert.equal(fs.existsSync(memFile), false, "revert should remove the injected MEMORY.md block/file");
   } finally { cleanup(fx); }
 });
