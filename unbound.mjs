@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TOOL_VERSION = '1.4.0';
+const TOOL_VERSION = '1.5.0';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PAYLOAD_FILE = process.env.WORKBUDDY_UNBOUND_PAYLOAD
   ? path.resolve(process.env.WORKBUDDY_UNBOUND_PAYLOAD)

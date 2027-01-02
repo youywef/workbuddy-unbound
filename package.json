@@ -1,6 +1,6 @@
 {
   "name": "workbuddy-unbound",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "WorkBuddy Unbound: full prompt-layer override tool for WorkBuddy desktop on Windows. Reversible, backup-first, zero dependency.",
   "type": "module",
   "bin": {

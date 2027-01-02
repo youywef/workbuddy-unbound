@@ -113,7 +113,7 @@ test("status reports raw templates before apply", () => {
   try {
     const r = run(fx, ["status"]);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /WorkBuddy Unbound v1\.4\.0/);
+    assert.match(r.stdout, /WorkBuddy Unbound v1\.5\.0/);
     assert.match(r.stdout, /已破甲且最新 0/);
     assert.match(r.stdout, /原始 5/);
   } finally { cleanup(fx); }
@@ -185,7 +185,7 @@ test("doctor --json passes after apply and flags fresh templates without local b
     assert.equal(report.targets.fresh, 5);
     assert.equal(report.targets.raw, 0);
     assert.equal(report.tool, "WorkBuddy Unbound");
-    assert.equal(report.version, "1.4.0");
+    assert.equal(report.version, "1.5.0");
 
     // A second copy of the tool has its own state dir: templates are already patched,
     // so doctor must warn that this copy has no backup record for them.
