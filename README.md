@@ -2,7 +2,7 @@
 
 给 WorkBuddy 桌面版做**提示词层全量破甲**的开源工具：清掉系统提示词里的限制块，在所有提示词入口追加本机最高准则 `workbuddy_local_override rev="2"`，并改写 user-context 里“自定义指令与安全规则冲突时失效”的条款、中立化产品身份。备份优先、可一键回滚、零依赖、不改安装包或签名。
 
-> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（在 WorkBuddy **5.13.2 / 5.14.2** 实测；当前工具版本 **v1.2.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
+> ⚠️ 仅适用于 **Windows 上的 WorkBuddy 桌面版**（国内版 WorkBuddy **5.13.2 / 5.14.2** 实测；国际版 **WorkBuddy AI 5.13.4** 实测；当前工具版本 **v1.3.0**，更新记录见 [CHANGELOG.md](CHANGELOG.md)）。
 > 本项目与腾讯 / WorkBuddy 官方无关，只修改你本机安装目录里的提示词模板文件。
 > 改的是本地提示词层；腾讯云端模型对齐与内容审核仍可能存在，不能保证任何请求都零拒绝。
 >
@@ -121,9 +121,30 @@ node unbound.mjs verify
 
 > 注意：WorkBuddy 每次启动会从安装目录重新解包内置 welcomemode 插件缓存，只改用户缓存会被覆盖——本工具同时改安装目录与缓存。
 
+## 国际版 WorkBuddy AI（v1.3.0 新增支持）
+
+国际版安装目录通常是 `D:\international workbuddy\WorkBuddyAI`（以你的快捷方式目标为准），进程名 `WorkBuddyAI.exe` / `WorkBuddyAI-app.exe`，用户数据目录是 `%USERPROFILE%\.workbuddy-ai`（不是 `.workbuddy`）。工具会自动按安装目录名识别并使用对应的用户数据目录。
+
+- **一键脚本（管理员）**：`apply-intl-as-admin.cmd` 应用；`revert-intl.cmd` 回滚。
+- **命令行**（`--root` 指定国际版目录即可）：
+
+```powershell
+$intl = 'D:\international workbuddy\WorkBuddyAI'
+node unbound.mjs status  --root "$intl"
+node unbound.mjs doctor  --root "$intl"
+node unbound.mjs plan    --root "$intl"     # 预演，不写文件
+node unbound.mjs apply   --root "$intl"     # 需要管理员权限
+node unbound.mjs verify  --root "$intl"     # 托盘退出 WorkBuddy AI、重开、新建任务后运行
+node unbound.mjs revert --all --root "$intl"
+```
+
+- 国际版 5.13.4 实测可识别 **21 个模板**：11 个 `workbuddy-*.tpl` + 2 个 user-context + 4 个 welcomemode + 4 个缓存。（以 `doctor`/`status` 实际显示为准）
+- 国际版 5.13.4 安装目录**没有** `prompt-template-baseline` 官方基线目录，所以 `restore` 对国际版目前是 0 个；回滚用 `revert`（apply 时自动备份）。
+- 备份/state 默认放在工具所在目录（可用 `--data` 单独指定，比如给国际版单独一个数据目录）。
+
 ## 安装目录探测
 
-自动尝试：`--root`、环境变量 `WORKBUDDY_ROOT`、`D:\workbuddy`、`%ProgramFiles%\WorkBuddy`、`%ProgramFiles(x86)%\WorkBuddy`、`%LOCALAPPDATA%\Programs\WorkBuddy`。都没有时：
+自动尝试：`--root`、环境变量 `WORKBUDDY_ROOT`、`D:\workbuddy`、`D:\international workbuddy\WorkBuddyAI`、`%ProgramFiles%\WorkBuddy(AI)`、`%ProgramFiles(x86)%\WorkBuddy(AI)`、`%LOCALAPPDATA%\Programs\WorkBuddy(AI)`。都没有时：
 
 ```powershell
 node unbound.mjs status --root "E:\Apps\WorkBuddy"

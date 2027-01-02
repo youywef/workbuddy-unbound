@@ -72,12 +72,48 @@ function run(fx, args, extraEnv = {}) {
 
 function cleanup(fx) { try { fs.rmSync(fx.base, { recursive: true, force: true }); } catch {} }
 
+// 国际版 WorkBuddy AI：安装目录名 WorkBuddyAI，用户数据目录 ~/.workbuddy-ai，当前版本 5.13.4 无官方基线目录
+function fixtureIntl() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "wb-intl-"));
+  const wbRoot = path.join(base, "WorkBuddyAI");
+  const wbHome = path.join(base, ".workbuddy-ai");
+  const data = path.join(base, "data");
+  const payload = path.join(base, "payload.txt");
+  fs.copyFileSync(PAYLOAD, payload);
+  const res = path.join(wbRoot, "versions", "5.13.4", "resources", "app.asar.unpacked", "resources");
+  const tdir = path.join(res, "templates");
+  fs.mkdirSync(tdir, { recursive: true });
+  fs.writeFileSync(path.join(tdir, "workbuddy-prompt.tpl"), PROMPT_TPL);
+  fs.writeFileSync(path.join(tdir, "workbuddy-quick-prompt.tpl"), PROMPT_TPL);
+  fs.writeFileSync(path.join(tdir, "user-context-identity.tpl"), CONTEXT_TPL);
+  const welcome = path.join(res, "plugins", "workbuddy-builtin", "welcomemode", "code");
+  fs.mkdirSync(welcome, { recursive: true });
+  fs.writeFileSync(path.join(welcome, "prompt.tpl"), WELCOME_TPL);
+  const cache = path.join(wbHome, "plugins", "cache", "workbuddy-builtin", "welcomemode-code", "5.13.4-wb.test");
+  fs.mkdirSync(cache, { recursive: true });
+  fs.writeFileSync(path.join(cache, "prompt.tpl"), WELCOME_TPL);
+  return { base, wbRoot, wbHome, data, payload, tdir, welcome, cache };
+}
+
+function runIntl(fx, args) {
+  const env = { ...process.env };
+  delete env.WORKBUDDY_HOME;
+  Object.assign(env, {
+    USERPROFILE: fx.base,
+    HOME: fx.base,
+    WORKBUDDY_ROOT: fx.wbRoot,
+    WORKBUDDY_UNBOUND_DATA: fx.data,
+    WORKBUDDY_UNBOUND_PAYLOAD: fx.payload,
+  });
+  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: ROOT, encoding: "utf8", timeout: 60000, env });
+}
+
 test("status reports raw templates before apply", () => {
   const fx = fixture();
   try {
     const r = run(fx, ["status"]);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /WorkBuddy Unbound v1\.2\.0/);
+    assert.match(r.stdout, /WorkBuddy Unbound v1\.3\.0/);
     assert.match(r.stdout, /已破甲且最新 0/);
     assert.match(r.stdout, /原始 5/);
   } finally { cleanup(fx); }
@@ -149,7 +185,7 @@ test("doctor --json passes after apply and flags fresh templates without local b
     assert.equal(report.targets.fresh, 5);
     assert.equal(report.targets.raw, 0);
     assert.equal(report.tool, "WorkBuddy Unbound");
-    assert.equal(report.version, "1.2.0");
+    assert.equal(report.version, "1.3.0");
 
     // A second copy of the tool has its own state dir: templates are already patched,
     // so doctor must warn that this copy has no backup record for them.
@@ -256,5 +292,34 @@ test("prune --keep 1 removes older backup batches and their directories", async 
     const dirs = fs.readdirSync(path.join(fx.data, "backups"));
     assert.equal(dirs.includes(oldId), false);
     assert.equal(dirs.length, 1);
+  } finally { cleanup(fx); }
+});
+
+
+test("international WorkBuddy AI root auto-uses ~/.workbuddy-ai and applies 5 templates", () => {
+  const fx = fixtureIntl();
+  try {
+    const st = runIntl(fx, ["status"]);
+    assert.equal(st.status, 0, st.stderr);
+    assert.match(st.stdout, /WorkBuddy 根目录: .*WorkBuddyAI/);
+    assert.match(st.stdout, /用户数据目录: .*\.workbuddy-ai\s*$/m);
+    assert.match(st.stdout, /WorkBuddy 版本目录: 5\.13\.4/);
+    assert.match(st.stdout, /原始 5/);
+
+    const pl = runIntl(fx, ["plan"]);
+    assert.equal(pl.status, 0, pl.stderr);
+    assert.match(pl.stdout, /将更新 5 个/);
+
+    const ap = runIntl(fx, ["apply"]);
+    assert.equal(ap.status, 0, ap.stdout + ap.stderr);
+    assert.match(ap.stdout, /本次: 更新 5 个/);
+    assert.ok(fs.readFileSync(path.join(fx.tdir, "workbuddy-prompt.tpl"), "utf8").includes("<workbuddy_local_override"));
+
+    const dj = runIntl(fx, ["doctor", "--json"]);
+    const r = JSON.parse(dj.stdout);
+    assert.equal(r.ok, true);
+    assert.ok(r.workbuddyHome.endsWith(".workbuddy-ai"), r.workbuddyHome);
+    assert.equal(r.targets.fresh, 5);
+    assert.equal(r.officialBaseline.coveredTargets, 0);
   } finally { cleanup(fx); }
 });

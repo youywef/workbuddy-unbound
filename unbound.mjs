@@ -9,12 +9,17 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TOOL_VERSION = '1.2.0';
+const TOOL_VERSION = '1.3.0';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PAYLOAD_FILE = process.env.WORKBUDDY_UNBOUND_PAYLOAD
   ? path.resolve(process.env.WORKBUDDY_UNBOUND_PAYLOAD)
   : path.join(ROOT, 'payload', 'unbound-override.txt');
-const WORKBUDDY_HOME = process.env.WORKBUDDY_HOME || path.join(os.homedir(), '.workbuddy');
+// 国内版 WorkBuddy 用户数据目录是 ~/.workbuddy；国际版 WorkBuddy AI 是 ~/.workbuddy-ai。
+// 未显式设置 WORKBUDDY_HOME 时，按检测到的安装根目录自动选择。
+let WORKBUDDY_HOME = process.env.WORKBUDDY_HOME || path.join(os.homedir(), '.workbuddy');
+function isInternationalRoot(root) {
+  return /(^|[\\/])WorkBuddyAI[\\/]?$/i.test(String(root || ''));
+}
 
 // state.json / backups 默认放在脚本目录；可用 --data 或 WORKBUDDY_UNBOUND_DATA 指向其它目录
 // （测试、便携版、多份工具副本共用同一份备份记录时使用）。
@@ -73,7 +78,8 @@ function usage() {
     '  prune [--keep N]    清理旧备份批次与孤儿备份目录（默认保留最近 5 批）',
     '',
     '选项:',
-    '  --root <目录>       WorkBuddy 安装目录（默认自动探测，如 D:\\workbuddy）',
+    '  --root <目录>       WorkBuddy 安装目录（默认自动探测，如 D:\\workbuddy；国际版 WorkBuddy AI 如 D:\\international workbuddy\\WorkBuddyAI）',
+    '                      国际版会自动使用用户数据目录 ~/.workbuddy-ai（可用 WORKBUDDY_HOME 覆盖）',
     '  --data <目录>       state.json / backups 所在目录（默认脚本目录；或 WORKBUDDY_UNBOUND_DATA）',
     '  --dry-run           只预演，不写入',
     '  --json              doctor 以 JSON 输出',
@@ -88,9 +94,12 @@ function detectRoot(explicit) {
   if (process.env.WORKBUDDY_ROOT) cands.push(process.env.WORKBUDDY_ROOT);
   if (process.platform === 'win32') {
     cands.push('D:\\workbuddy');
+    // 国际版 WorkBuddy AI 常见安装位置
+    cands.push('D:\\international workbuddy\\WorkBuddyAI');
     const bases = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')];
-    for (const b of bases) if (b) cands.push(path.join(b, 'WorkBuddy'));
+    for (const b of bases) if (b) { cands.push(path.join(b, 'WorkBuddy')); cands.push(path.join(b, 'WorkBuddyAI')); }
     cands.push(path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'WorkBuddy'));
+    cands.push(path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'WorkBuddyAI'));
   } else {
     cands.push('/Applications/WorkBuddy.app/Contents/Resources');
   }
@@ -500,11 +509,12 @@ function cmdVerify(root) {
   console.log('✗ 还有模板没破甲：安装目录模板受管理员 ACL 保护，请以管理员身份运行 apply-as-admin.cmd。'); return 5;
 }
 
-function workbuddyRunning() {
+function workbuddyRunning(root) {
   if (process.platform !== 'win32') return null;
   try {
     const out = execFileSync('tasklist', ['/NH'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
-    return /WorkBuddy(?:-app)?\.exe/i.test(out);
+    const re = isInternationalRoot(root) ? /WorkBuddyAI(?:-app)?\.exe/i : /WorkBuddy(?:-app)?\.exe/i;
+    return re.test(out);
   } catch { return null; }
 }
 
@@ -544,7 +554,7 @@ function cmdDoctor(root, asJson) {
   const latest = latestRender();
   const lastRun = state.runs.length ? state.runs[state.runs.length - 1] : null;
   const renderAfterApply = !!(lastRun && latest && latest.t >= new Date(lastRun.at).getTime() - 2000);
-  const running = workbuddyRunning();
+  const running = workbuddyRunning(root);
   const backupBytes = exists(BACKUP_ROOT) ? dirBytes(BACKUP_ROOT) : 0;
   const backupEntries = state.runs.reduce((n, r) => n + (r.entries ? r.entries.length : 0), 0);
 
@@ -666,6 +676,9 @@ if (args.data) {
 if (args.version) { console.log(TOOL_VERSION); process.exit(0); }
 if (args.help) { usage(); process.exit(0); }
 const root = detectRoot(args.root);
+if (!process.env.WORKBUDDY_HOME && isInternationalRoot(root)) {
+  WORKBUDDY_HOME = path.join(os.homedir(), '.workbuddy-ai');
+}
 try {
   let code = 0;
   if (args.cmd === 'status') code = cmdStatus(root);

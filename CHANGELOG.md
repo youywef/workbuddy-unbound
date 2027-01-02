@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0 — 2027-01-02
+
+### Added
+
+- **国际版 WorkBuddy AI 支持**（实测版本 5.13.4，安装于 `D:\international workbuddy\WorkBuddyAI`）：
+  - 自动按安装根目录名识别国际版并切换到用户数据目录 `%USERPROFILE%\.workbuddy-ai`（国内版仍是 `.workbuddy`）；`WORKBUDDY_HOME` 显式设置时优先。
+  - `doctor` 的国际版进程检测：识别 `WorkBuddyAI.exe` / `WorkBuddyAI-app.exe`。
+  - 安装目录探测新增国际版默认路径 `D:\international workbuddy\WorkBuddyAI` 及 `Program Files\WorkBuddyAI` 等候选。
+  - 新增 `apply-intl-as-admin.cmd`、`revert-intl.cmd` 两个批处理（固定 `--root` 指向国际版目录）。
+  - 测试增加到 11 项：新增“国际版根目录自动使用 `.workbuddy-ai`、识别 5 个模板并 apply 成功、doctor 通过”的隔离测试。
+- 备注：国际版 5.13.4 当前没有 `prompt-template-baseline` 目录，`restore` / 官方基线兜底仅对国内版 5.14.x 的 13 个主模板有效；国际版回滚使用 `revert`（apply 时备份）。
+
 ## 1.2.0 — 2026-12-31
 
 ### Added
