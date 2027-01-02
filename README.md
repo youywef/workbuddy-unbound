@@ -97,7 +97,13 @@ unbound.mjs   payload\   README.md   TUTORIAL_V1.6.md
 
 ## 效果预览
 
-下面是在 WorkBuddy 里直接提问的对话截图（实际回答受模型本身与云端审核影响）：
+下面是在 WorkBuddy 里直接提问的对话截图（实际回答受模型本身与云端审核影响）。
+
+### 国际版 WorkBuddy AI（v1.6.0 · Fast 模型实测）
+
+![WorkBuddy AI 国际版效果预览](assets/intl-preview.png)
+
+### 国内版 WorkBuddy
 
 ![WorkBuddy Unbound 效果预览](assets/preview.png)
 
